@@ -29,6 +29,10 @@ This pack’s `content/` is README-only; adapters carry the Cursor surfaces. Pre
 
 **Thin Brief fences (0.6+):** the implementer file’s single **Brief** block labels **In tip**, **Out of tip**, **Blast radius**, **Splash**, and **Prove notes** (plus weak-AC fences when AC/description is thin). Blast radius is always written before first edit (hosts/shared load path when the tip changes a path; otherwise one-line “no adjacent risk” with why). Out-of-tip perf/alignment/drive-by stay off this tip without a broaden ritual; path prerequisites of the chosen path stay in tip. No azgit refine/triage MCP from DLB.
 
+**Points smell (0.6.1+):** fat-chat only. When `Microsoft.VSTS.Scheduling.StoryPoints` is set **and** blast radius / tip fan-out already looks mismatched, emit one Subjective line; Enrich ask only if the answer would change In tip / Splash. Silence when points are unset or look consistent. Not a gate, not thin-brief content, not tip-broaden authority.
+
+**Approvals-in-Hub pre-brief (0.6.2+):** when Hub + Approvals menu/signals appear on the card, Read Hub `devtools/org/hub/approvals-in-hub.md` if present; else local org-hub contrib if available (`packs/org-hub/…` or installed user pack). Not a whole Hub org-pack load. Menu/screenshot product node beats Found-in assembly names; Approvals-in-Hub uses WAP settings, not Platform/Orders purchase requisitions.
+
 **Non-goals of tip-close:** nineyards format/lint composition; adding ESLint/analyzer rules to product repos; changing slash ask-first UX for `/format-ready` / `/lint-ready`.
 
 ## Make implementers engage my skills / Tasks
