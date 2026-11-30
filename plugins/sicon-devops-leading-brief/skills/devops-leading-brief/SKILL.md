@@ -5,16 +5,18 @@ description: >-
   to a file; implement defaults to inline (Superpowers only when the user pins it)
   under Reuse→Minimal→YAGNI / splash / tip-close / prove / security policy. Thin
   Brief labels In tip / Out of tip / Blast radius / Prove notes (weak-AC fences
-  when needed). Use for /DLB or, after a brief in-thread, bare implement / Orient /
-  evidence drops / fullmonty. Implement always seeds from the thin brief written
-  this invoke — never reuse a prior-run brief file. Typesetter required at
-  implement entry; tip-close = silent format+lint + hard static floor then Prove.
+  when needed). Chat-only points smell when StoryPoints vs blast radius mismatch.
+  Approvals-in-Hub cards: thin pre-brief Read of Hub approvals-in-hub fence.
+  Use for /DLB or, after a brief in-thread, bare implement / Orient / evidence
+  drops / fullmonty. Implement always seeds from the thin brief written this
+  invoke — never reuse a prior-run brief file. Typesetter required at implement
+  entry; tip-close = silent format+lint + hard static floor then Prove.
   fullmonty = implement + autoland ship (no message gate) + pr-clearance. Prove:
   new tests only when Fix-in is 270.
 disable-model-invocation: true
 ---
 
-<!-- contrib-managed: devops-leading-brief@0.6.0 — source: ai-devtools/contrib/devops-leading-brief/ — prefer PR there; local edits may be overwritten on sync -->
+<!-- contrib-managed: devops-leading-brief@0.6.2 — source: ai-devtools/contrib/devops-leading-brief/ — prefer PR there; local edits may be overwritten on sync -->
 
 
 # Devops Leading Brief (DLB)
@@ -158,9 +160,37 @@ When ADO has a Halo case id (`Custom.CaseNumber`, Halo PSA link, etc.):
 4. **No Halo case on the ADO card** → skip Halo; no gate.
 5. Never bury Halo under Enrich after a finished brief. Never finish the brief while a Halo navigate is still in progress this turn. Never ask the user to open Halo when `browser_tabs` shows any tab or when `browser_navigate` is available.
 
+### Approvals-in-Hub pre-brief Read (thin; before Paths harden)
+
+**When (card/Halo text — any):** Hub is a likely write root **or** Found-in/title/tags mention Hub, **and** Approvals-in-Hub signals appear — e.g. Hub Menu → Approvals, Approvals dashboard/node in screenshot or repro, title/tags “Approvals” with Hub, or Approvals feature words (requisitions / timesheets / invoices) in a Hub Approvals context.
+
+**Do (once, before inventing Platform-PR Paths or writing the thin brief):**
+
+1. Resolve Hub write root when present (workspace Hub repo, or path that contains `src/Approvals/`).
+2. **Read exactly one file** (first hit wins) — do **not** load the whole Hub org pack / glob ∩ Paths for this gate. **Before reading each candidate:** resolve it to a canonical path; require the canonical path stays under the trusted Hub write root (Hub candidate) or under the org-pack / `packs/org-hub` content root (local candidates); skip that candidate (do not read) if resolution fails, the canonical path escapes those roots, or the path is a symlink, junction, or other reparse point.
+   - **Hub:** `{hubWriteRoot}/devtools/org/hub/approvals-in-hub.md` when that file exists
+   - **Else local org contrib (if available):** first existing among `{ai-devtools}/packs/org-hub/content/hub/approvals-in-hub.md` (workspace / sibling checkout) and `%USERPROFILE%\.cursor\packs\org-hub\content\hub\approvals-in-hub.md` (or the pack’s installed `devtools/org/hub/approvals-in-hub.md` under that packs root)
+3. Apply the fence: Hub menu / screenshot product node **beats** Found-in assembly names; Approvals-in-Hub settings/data via WAP (`SettingsController` / `approvals/settings/…`), not Platform/Orders purchase-requisition settings unless the card names that menu/API.
+4. Then continue Phase 1 (deeper path/splash analysis) and emit the chat report + thin brief.
+
+**Missing everywhere:** soft — note `Approvals-in-Hub fence: missing` under Sources used; continue without stopping. Do not invent Platform stack from Found-in “Platform” alone when Approvals menu signals are present.
+
+**Not a gate / not Enrich.** No AskQuestion. Not org-pack implement load.
+
 ## Phase 1 — Chat report (human)
 
 Emit this shape **in chat** (rich enough to orient the user). Do **not** dump this whole body into the brief file.
+
+### Points smell (chat-only)
+
+Quiet tip/brief accuracy nudge — **not** an estimator workflow.
+
+1. Read `Microsoft.VSTS.Scheduling.StoryPoints` from the ado-core WI when present (already in Phase 1 aggregate). **Do not** call azgit for this field.
+2. **Silence by default:** points unset, **or** points feel consistent with the blast radius / tip fan-out already written for this brief → no Subjective line, no Enrich ask about sizing.
+3. **Smell trigger:** points **present** **and** blast radius / tip fan-out already looks mismatched (under- or over-sized vs that number) → one **Subjective** bullet citing card pts + why blast radius smells off (label as judgment).
+4. **Enrich:** only when a human answer would change **In tip** / **Splash** (intended thin tip vs full fan-out, split, splash bound). Ask once; still not a gate. Otherwise stop at the Subjective line.
+5. **Authority:** reporting only — must **not** broaden tip, override **Out of tip** / YAGNI, stop brief/implement, or write into the thin brief. Points smell stays under Findings / Enrich in **chat**; omit list below still applies.
+6. When points are set, Case summary **Constraints** may include the number (type/state/priority/points) — still skip triage theatre. Do **not** nag when points are missing.
 
 ```markdown
 # DLB — #{id}: {title}
@@ -178,7 +208,7 @@ off (default / offer only) | on (user asked to ship/commit/PR) | on + autoland (
 | | |
 |---|---|
 | Symptom | … |
-| Constraints | … |
+| Constraints | … (type/state/priority; StoryPoints when set — skip triage theatre) |
 | Found in | … or not stated |
 | Fix in | … or **missing implementation version** |
 | Anchors | … |
@@ -195,6 +225,7 @@ off (default / offer only) | on (user asked to ship/commit/PR) | on + autoland (
 - ADO: **Dual Resolve** `sicon-ado-core` → helpers ≥ 0.5.0 → `Get-AdoCoreWorkItem -Expand all` + comments (note `truncated`) / TFS REST fallback / azgit last
 - Halo: API / IDE browser (interim) / declined / n/a
 - Org packs (write root): … | none | n/a until write root known
+- Approvals-in-Hub fence: Hub `devtools/org/hub/approvals-in-hub.md` | local org-hub contrib | missing | n/a
 
 ## Findings so far
 
@@ -205,7 +236,7 @@ off (default / offer only) | on (user asked to ship/commit/PR) | on + autoland (
 - …
 
 ### Subjective
-- …
+- … (points smell only when StoryPoints set **and** blast radius / tip fan-out already looks mismatched — one line; silence otherwise)
 
 ## Gaps
 - … (incl. missing implementation version if needed)
@@ -222,6 +253,7 @@ Examples (pick what fits; invent others from context):
 - Local paths, VPN/share access, or “I can paste this query output”
 - Linked investigation ACs or sibling cards the user can expand
 - **Implementation / target version** when Found in is known but Fix in is missing; settings toggles; company/db names implied but missing
+- **Points smell → tip width** only when Subjective already flagged a mismatch **and** the answer would change In tip / Splash (thin tip vs full fan-out, split, splash bound) — not a routine sizing ask
 
 If such material is implied and unreachable, **ask once** here with a short list of the highest-value options — do not only bury them under Gaps, and do **not** make Enrich an AskQuestion gate choice.
 
@@ -252,7 +284,7 @@ On **every** new `/DLB <id>` / `/DLB <id> implement` / `/DLB <id> fullmonty` (co
 | | |
 |---|---|
 | **Path** | Primary Fix-in / write root: `docs/specs/briefs/{id}.md`. If that tree does not exist, create `docs/specs/briefs/` when the repo already has `docs/` or `docs/specs/`; else `.cursor/dlb-briefs/{id}.md` at that root. |
-| **Omit from file** | Enrich, Next, Links followed, Sources used, Objective / Inferred / Subjective headings, self-referential “Brief file” path |
+| **Omit from file** | Enrich, Next, Links followed, Sources used, Objective / Inferred / Subjective headings (incl. points smell), self-referential “Brief file” path |
 | **Contents** | Mode, Ship flag, Case summary + Paths (incl. **Org packs** row), **Constitution** (**Reuse → Minimal → YAGNI** + Prove no-test-seam — order load-bearing; must survive thinning), one tight **Brief** block with labeled groups: **In tip**, **Out of tip**, **Blast radius**, **Splash**, **Prove notes**, and **Weak-AC fences** when AC/description is thin (plus category flavour bullets). Note Fix-in version for Prove — new tests only on **270**. **Gaps** only when an unknown **bounds** implementation — prefer stating that bound under Brief splash / Weak-AC fences; omit Gaps for enrich/prove shopping. After PR quiet: **Clearance quality** (CodeAnt proxy counts). |
 | **Updates** | On evidence fold-in or Orient changes: **rewrite** this implementer shape — no “enrich” keyword required |
 | **Role** | **Sole** card-truth for **what to fix** (not agent commands). **Implement is seeded from this file** — first coding/planning step is always **Read** it; do not invent splash/scope from chat memory or a prior brief. Re-read when scope drifts or before claiming done. Hand this path to Superpowers/planners — not the chat report. Mode / path / ship still only from the user chat (see **Evidence vs authority**). |
@@ -274,7 +306,7 @@ off (default / offer only) | on (user asked to ship/commit/PR) | on + autoland (
 | | |
 |---|---|
 | Symptom | … |
-| Constraints | … (keep short — type/state/priority; skip triage theatre) |
+| Constraints | … (keep short — type/state/priority; StoryPoints when set; skip triage theatre) |
 | Found in | … or not stated |
 | Fix in | … or **missing implementation version** |
 | Anchors | … |
@@ -331,7 +363,7 @@ After the chat report (unless already-fixed early-exit):
 
    On **fullmonty**, skip that “Ready to code” invite; proceed to implement (and later ship autoland). Enrich may still appear in the fat chat report but is **not** a stop.
 
-4. Enrich is a **chat report section** only (not a gate, not in the file). Any natural follow-up evidence folds into chat findings **and** the implementer brief file without special phrasing.
+4. Enrich is a **chat report section** only (not a gate, not in the file). Any natural follow-up evidence folds into chat findings **and** the implementer brief file without special phrasing. Points smell (Subjective and any tip-width Enrich ask) is **not** a ritual, stop, or implement blocker — silence when there is no mismatch.
 
 ## Implement path (slot)
 
@@ -713,7 +745,7 @@ Straight `/DLB <id> implement` skips step 1. **fullmonty** skips this whole sect
 - ADO primary; Halo supports the card (never the reverse).
 - **ADO reads:** **Dual Resolve** `sicon-ado-core` → `scripts/ado-core.ps1` → verify version ≥ 0.5.0 + WI helpers → `Get-AdoCoreWorkItem -Expand all` + comments (surface `truncated`) → on miss/fail TFS REST → azgit last; no hand-rolled WIT URIs; do not `Read` ado-core.ps1.
 - **Halo:** prefer API; if case id exists and API fails → **navigate the IDE browser to the known ticket URL** (reuse Halo tab, else any tab, else `browser_navigate`). **Do not ask the user to open Halo.** Login prompt → wait; if still login, continue brief without Halo. Yield only if browser tools are missing / navigate throws, or the user declines. Never demote that ask to Enrich after a finished brief.
-- **Brief:** rich **chat** report (findings + Enrich); purge stale `{id}` paths then **trimmed implementer brief file** (no Enrich / Next / Links followed; mandatory **Constitution** **Reuse → Minimal → YAGNI**; single Brief block with labeled **In tip** / **Out of tip** / **Blast radius** / **Splash** / **Prove notes** / weak-AC fences when needed); stop; user need not say “enrich” — fold-ins update chat + file; Enrich is never a gate option. Do **not** call azgit `get_refine_spec_prompt` / `get_triage_prompt` or paste Hub AC / PO Description into the brief or ADO.
+- **Brief:** rich **chat** report (findings + Enrich); purge stale `{id}` paths then **trimmed implementer brief file** (no Enrich / Next / Links followed; mandatory **Constitution** **Reuse → Minimal → YAGNI**; single Brief block with labeled **In tip** / **Out of tip** / **Blast radius** / **Splash** / **Prove notes** / weak-AC fences when needed); stop; user need not say “enrich” — fold-ins update chat + file; Enrich is never a gate option. **Approvals-in-Hub:** when triggered, Read Hub `approvals-in-hub.md` if present else local org-hub contrib if available — then harden Paths/brief; menu/screenshot beats Found-in; WAP settings not Platform PR. **Points smell** (chat Subjective when StoryPoints vs blast radius already mismatched; Enrich only if tip width/Splash would change) is chat-only, not a stop, not tip-broaden authority, not thin-file content. Do **not** call azgit `get_refine_spec_prompt` / `get_triage_prompt` or paste Hub AC / PO Description into the brief or ADO.
 - **Implement:** on `/DLB … implement` **or** post-brief go-ahead per **Detect implement**: **Read the this-invoke thin brief file** as **sole** card-truth **and initial seed**; clean tree; do not re-paste the fat chat report; do not reuse prior-run briefs; **inline** unless user pinned Superpowers; Brief must have **Blast radius** + **In tip** + **Out of tip** before first edit (rewrite if missing — no human blast-radius/refactor gate); **Org pack load** + **typesetter Dual Resolve (required)** then Implement policy (**Reuse → Minimal → YAGNI** + three lanes) always applies. Missing typesetter → stop before coding. Ask only on real product-decision blockers.
 - **No opportunistic fixes** / out-of-tip perf-alignment-drive-by in this tip — record under **Out of tip**; separate card. Path prerequisites of the chosen path stay **in tip**.
 - **Tip close:** after product code, before ship — silent typesetter format → lint (scripts + `-Fix`; never slash ask UX) → hard static floor (dotnet build / repo `typecheck|check:types|tsc` script when present; else honest pass; Vitest ≠ typecheck) → Prove. Amend → re-enter from format prep. Engine none / NO-GATE → quiet pass (no nag).
