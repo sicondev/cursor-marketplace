@@ -17,9 +17,10 @@ ADO Core owns generic operations:
 - Build PR web URLs
 - Resolve authenticated-user metadata
 - Get work items and comments; post discussion comments (`Add-AdoCoreWorkItemComment`)
-- Batch-get work items and get work-item revisions
+- Batch-get work items (optional `-Fields` for a lean payload) and get work-item revisions
 - Create and update work items (`New-AdoCoreWorkItem` / `Update-AdoCoreWorkItem`)
 - Merge tags (`Update-AdoCoreWorkItemTags -Add` / `-Remove`); full replace stays on `-Fields System.Tags`
+- List the project tag catalog (`Get-AdoCoreWorkItemTags` → `{ count; tags }`) and delete one catalog tag by id (`Remove-AdoCoreWorkItemTag -TagId`); distinct from `Update-AdoCoreWorkItemTags -Remove`, and neither decides whether a tag is unused
 - Clone work items (`Clone-AdoCoreWorkItem`) with Related + Copied-from defaults
 - Link work items to each other (`Add-AdoCoreWorkItemRelation`) or to pull requests (`-LinkCommits` optional)
 - Attach files to work items
