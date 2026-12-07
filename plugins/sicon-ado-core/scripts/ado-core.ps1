@@ -1,7 +1,7 @@
 #Requires -Version 5.1
 Set-StrictMode -Version Latest
 
-$script:AdoCoreLibraryVersion = [version]'0.11.0'
+$script:AdoCoreLibraryVersion = [version]'0.12.0'
 
 # System / derived fields never copied by Clone-AdoCoreWorkItem.
 $script:AdoCoreCloneAlwaysSkipFieldRefNames = [System.Collections.Generic.HashSet[string]]::new(
@@ -494,6 +494,11 @@ function Get-AdoCoreWorkItems {
     <#
     .SYNOPSIS
       GET work items by ids (batch, max 200). Prefer this over hand-rolled URIs.
+    .DESCRIPTION
+      -Fields (optional string[]) is joined with commas into the fields= query (for example
+      System.Id, System.Title, System.AreaPath, System.State, System.Tags) for a lean payload.
+      Omit it for the full default payload. ADO rejects fields combined with $expand on the same
+      request, so pass one or the other; the server decides if both are sent.
     #>
     param(
         [Parameter(Mandatory = $true)]
@@ -508,7 +513,8 @@ function Get-AdoCoreWorkItems {
         [string]$Collection = '',
         [string]$Project = '',
         [string]$Repository = '',
-        [string]$ServerUrl = ''
+        [string]$ServerUrl = '',
+        [string[]]$Fields = @()
     )
 
     $ids = @($WorkItemIds | Where-Object { $_ -gt 0 } | Select-Object -Unique)
@@ -529,6 +535,11 @@ function Get-AdoCoreWorkItems {
     )
     if (-not [string]::IsNullOrWhiteSpace($Expand)) {
         $queryParts = @("`$expand=$([uri]::EscapeDataString($Expand))") + $queryParts
+    }
+    $fieldNames = @($Fields | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } |
+        ForEach-Object { $_.Trim() })
+    if ($fieldNames.Count -gt 0) {
+        $queryParts += "fields=$([string]::Join(',', @($fieldNames | ForEach-Object { [uri]::EscapeDataString($_) })))"
     }
     if (-not [string]::IsNullOrWhiteSpace($ErrorPolicy)) {
         $queryParts += "errorPolicy=$([uri]::EscapeDataString($ErrorPolicy))"
@@ -2531,6 +2542,78 @@ function Update-AdoCoreWorkItem {
         AssignedToMe = $AssignToMe.IsPresent
         Endpoints    = $endpoints
         WitApiBase   = $base
+    }
+}
+
+function Get-AdoCoreWorkItemTags {
+    <#
+    .SYNOPSIS
+      GET the project tag catalog (all tag definitions). Not the tags on one work item.
+    .DESCRIPTION
+      GET {WitApiBase}/tags?api-version=7.1-preview.1. Returns { count; tags } with the API objects
+      unchanged (id, name, url, lastUpdated). No filtering: callers filter by name or prefix and
+      decide which tags are in use. For one work item's tags use Get-AdoCoreWorkItem (System.Tags)
+      and Update-AdoCoreWorkItemTags. Failures propagate from Invoke-RestMethod.
+    #>
+    param(
+        [string]$WorkspaceRoot = '',
+        [string]$WitApiBase = '',
+        [string]$Collection = '',
+        [string]$Project = '',
+        [string]$Repository = '',
+        [string]$ServerUrl = ''
+    )
+
+    $base = Resolve-AdoCoreWitApiBaseValue -WorkspaceRoot $WorkspaceRoot -WitApiBase $WitApiBase `
+        -Collection $Collection -Project $Project -Repository $Repository -ServerUrl $ServerUrl
+    Assert-AdoCoreTrustedApiBase -ApiBase $base -Name 'WitApiBase'
+
+    $uri = "$base/tags?api-version=7.1-preview.1"
+    $response = Invoke-RestMethod -Uri $uri -Method Get -UseDefaultCredentials
+    $items = @()
+    if ($response -and ($response.PSObject.Properties.Name -contains 'value') -and $response.value) {
+        $items = @($response.value)
+    }
+    return [pscustomobject]@{
+        count = $items.Count
+        tags  = $items
+    }
+}
+
+function Remove-AdoCoreWorkItemTag {
+    <#
+    .SYNOPSIS
+      DELETE one tag definition from the project tag catalog by id. Distinct from Update-AdoCoreWorkItemTags -Remove.
+    .DESCRIPTION
+      DELETE {WitApiBase}/tags/{TagId}?api-version=7.1-preview.1. Removes the catalog entry only;
+      it does not retag work items and does not check whether the tag is in use (no WI or PR scan).
+      Use Update-AdoCoreWorkItemTags -Remove to take a tag off a work item. Returns
+      { tagId; deleted = $true } on success; any failure (including 404) propagates from
+      Invoke-RestMethod. Find ids with Get-AdoCoreWorkItemTags.
+    #>
+    param(
+        [Parameter(Mandatory = $true)]
+        [ValidateScript({ $parsed = [guid]::Empty; [guid]::TryParse([string]$_, [ref]$parsed) })]
+        [string]$TagId,
+
+        [string]$WorkspaceRoot = '',
+        [string]$WitApiBase = '',
+        [string]$Collection = '',
+        [string]$Project = '',
+        [string]$Repository = '',
+        [string]$ServerUrl = ''
+    )
+
+    $id = ([guid]$TagId).ToString('D')
+    $base = Resolve-AdoCoreWitApiBaseValue -WorkspaceRoot $WorkspaceRoot -WitApiBase $WitApiBase `
+        -Collection $Collection -Project $Project -Repository $Repository -ServerUrl $ServerUrl
+    Assert-AdoCoreTrustedApiBase -ApiBase $base -Name 'WitApiBase'
+
+    $uri = "$base/tags/$id`?api-version=7.1-preview.1"
+    Invoke-RestMethod -Uri $uri -Method Delete -UseDefaultCredentials | Out-Null
+    return [pscustomobject]@{
+        tagId   = $id
+        deleted = $true
     }
 }
 
