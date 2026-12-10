@@ -1,7 +1,7 @@
 #Requires -Version 5.1
 Set-StrictMode -Version Latest
 
-$script:AdoCoreLibraryVersion = [version]'0.12.0'
+$script:AdoCoreLibraryVersion = [version]'0.13.0'
 
 # System / derived fields never copied by Clone-AdoCoreWorkItem.
 $script:AdoCoreCloneAlwaysSkipFieldRefNames = [System.Collections.Generic.HashSet[string]]::new(
@@ -3264,6 +3264,161 @@ function Link-AdoCoreWorkItemToPullRequest {
         LinkedCommitCount = $linkedCommitCount
         CommitCount       = $commitCount
         LinkWarning       = $linkWarning
+    }
+}
+
+function Get-AdoCoreQueries {
+    <#
+    .SYNOPSIS
+      GET saved work-item queries and folders. Returns { count; queries } — flattened API objects, unclassified.
+    .DESCRIPTION
+      Lists saved queries from the WIT queries hierarchy (api-version=6.0).
+      When -FolderPath is omitted, queries the root ({WitApiBase}/queries), which returns both
+      'My Queries' (authenticated caller's private queries, isPublic=false) and 'Shared Queries'
+      (project shared queries, isPublic=true). Pass -FolderPath (e.g. 'Shared Queries',
+      'My Queries', 'Shared Queries/Team', or a folder/query GUID) to scope to a subtree.
+      -Depth defaults to 2 (ADO's maximum per call). When -Depth is greater than 0, any returned
+      folder with hasChildren=true whose children were not expanded is fetched recursively up to
+      -MaxRequests (default 200); exceeding -MaxRequests throws ErrorId AdoCoreResultTruncated.
+      Pass -IncludeWiql to send $expand=wiql so non-folder queries include their WIQL text.
+      -ErrorPolicy Fail (default): HTTP 404 throws ErrorId AdoCoreResourceNotFound.
+      -ErrorPolicy Omit: HTTP 404 returns $null.
+      Any other failure throws ErrorId AdoCoreReadFailed, including when -ErrorPolicy is Omit.
+      Does not parse WIQL or check tag usage; callers own all filtering and policy.
+    #>
+    param(
+        [string]$WorkspaceRoot = '',
+        [string]$WitApiBase = '',
+        [string]$Collection = '',
+        [string]$Project = '',
+        [string]$Repository = '',
+        [string]$ServerUrl = '',
+
+        [string]$FolderPath = '',
+
+        [ValidateRange(0, 2)]
+        [int]$Depth = 2,
+
+        [switch]$IncludeWiql,
+
+        [ValidateRange(1, [int]::MaxValue)]
+        [int]$MaxRequests = 200,
+
+        [ValidateSet('Fail', 'Omit')]
+        [string]$ErrorPolicy = 'Fail'
+    )
+
+    $base = Resolve-AdoCoreWitApiBaseValue -WorkspaceRoot $WorkspaceRoot -WitApiBase $WitApiBase `
+        -Collection $Collection -Project $Project -Repository $Repository -ServerUrl $ServerUrl
+    Assert-AdoCoreTrustedApiBase -ApiBase $base -Name 'WitApiBase'
+
+    $queryParts = @("`$depth=$Depth")
+    if ($IncludeWiql) {
+        $queryParts += '$expand=wiql'
+    }
+    $queryParts += 'api-version=6.0'
+    $queryString = [string]::Join('&', $queryParts)
+
+    $queries = New-Object 'System.Collections.Generic.List[object]'
+    $seenIds = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    $fetchedTargets = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    $pendingTargets = New-Object 'System.Collections.Generic.Queue[string]'
+
+    $trimmedFolder = if ($null -eq $FolderPath) { '' } else { $FolderPath.Trim().Trim('/') }
+    $pendingTargets.Enqueue($trimmedFolder)
+
+    $requestCount = 0
+    while ($pendingTargets.Count -gt 0) {
+        $target = $pendingTargets.Dequeue()
+        if (-not $fetchedTargets.Add($target)) { continue }
+
+        if ($requestCount -ge $MaxRequests) {
+            Stop-AdoCoreTerminatingError `
+                -Message "ADO query results were truncated after reading $($queries.Count) query item(s) across $requestCount request(s)." `
+                -ErrorId 'AdoCoreResultTruncated' `
+                -Category ([System.Management.Automation.ErrorCategory]::LimitsExceeded)
+        }
+        $requestCount++
+
+        if ([string]::IsNullOrWhiteSpace($target)) {
+            $uri = "$base/queries?$queryString"
+            $notFoundMessage = 'ADO queries were not found.'
+        }
+        else {
+            $encodedSegments = @($target -split '/' | Where-Object { $_ -ne '' } | ForEach-Object { ConvertTo-AdoCoreUriPathSegment -Value $_ -Name 'FolderPath' })
+            $encodedPath = [string]::Join('/', $encodedSegments)
+            $uri = "$base/queries/$encodedPath`?$queryString"
+            $notFoundMessage = "ADO query path '$target' was not found."
+        }
+
+        $response = Invoke-AdoCoreAuthenticatedGet -Uri $uri -ErrorPolicy $ErrorPolicy `
+            -NotFoundMessage $notFoundMessage `
+            -ReadContext 'ADO queries'
+        if ($null -eq $response) { return $null }
+
+        $content = [string]$response.Content
+        if ([int]$response.StatusCode -eq 204 -or [string]::IsNullOrWhiteSpace($content)) { continue }
+
+        try {
+            $parsed = $content | ConvertFrom-Json
+        }
+        catch {
+            Stop-AdoCoreTerminatingError -Message "Could not read ADO queries: $($_.Exception.Message)" `
+                -ErrorId 'AdoCoreReadFailed' `
+                -Category ([System.Management.Automation.ErrorCategory]::ReadError) `
+                -InnerException $_.Exception
+        }
+
+        $stack = New-Object 'System.Collections.Generic.Stack[object]'
+        $roots = @()
+        if ($parsed -and ($parsed.PSObject.Properties.Name -contains 'value') -and $null -ne $parsed.value) {
+            $roots = @($parsed.value)
+        }
+        elseif ($parsed) {
+            $roots = @($parsed)
+        }
+
+        for ($i = $roots.Count - 1; $i -ge 0; $i--) {
+            $stack.Push($roots[$i])
+        }
+
+        while ($stack.Count -gt 0) {
+            $item = $stack.Pop()
+            if ($null -eq $item) { continue }
+
+            $itemId = if (($item.PSObject.Properties.Name -contains 'id') -and $item.id) { [string]$item.id } else { '' }
+            $itemPath = if (($item.PSObject.Properties.Name -contains 'path') -and $item.path) { [string]$item.path } else { '' }
+            $dedupeKey = if ($itemId) { $itemId } elseif ($itemPath) { $itemPath } else { [guid]::NewGuid().ToString('D') }
+
+            if ($seenIds.Add($dedupeKey)) {
+                [void]$queries.Add($item)
+            }
+
+            $isFolder = ($item.PSObject.Properties.Name -contains 'isFolder') -and ($item.isFolder -eq $true)
+            if (-not $isFolder) { continue }
+
+            $children = @()
+            if (($item.PSObject.Properties.Name -contains 'children') -and $null -ne $item.children) {
+                $children = @($item.children)
+            }
+
+            if ($children.Count -gt 0) {
+                for ($c = $children.Count - 1; $c -ge 0; $c--) {
+                    $stack.Push($children[$c])
+                }
+            }
+            elseif ($Depth -gt 0 -and ($item.PSObject.Properties.Name -contains 'hasChildren') -and ($item.hasChildren -eq $true)) {
+                $nextTarget = if ($itemId) { $itemId } else { $itemPath }
+                if (-not [string]::IsNullOrWhiteSpace($nextTarget) -and -not $fetchedTargets.Contains($nextTarget)) {
+                    $pendingTargets.Enqueue($nextTarget)
+                }
+            }
+        }
+    }
+
+    return [pscustomobject]@{
+        count   = $queries.Count
+        queries = @($queries.ToArray())
     }
 }
 

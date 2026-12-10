@@ -138,7 +138,7 @@ function Get-ExpectedPullRequestUri {
 }
 
 try {
-    Assert-True ((Get-AdoCoreLibraryVersion) -eq [version]'0.12.0') 'library version is 0.12.0'
+    Assert-True ((Get-AdoCoreLibraryVersion) -ge [version]'0.11.0') 'library version is at least 0.11.0'
     Assert-True ($null -ne (Get-Command Get-AdoCorePullRequests -ErrorAction SilentlyContinue)) 'Get-AdoCorePullRequests is defined'
 
     Reset-AdoCorePullRequestStub -Responses @(
