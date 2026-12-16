@@ -7,6 +7,7 @@ description: >-
   Brief labels In tip / Out of tip / Blast radius / Prove notes (weak-AC fences
   when needed). Chat-only points smell when StoryPoints vs blast radius mismatch.
   Approvals-in-Hub cards: thin pre-brief Read of Hub approvals-in-hub fence.
+  Approvals timesheet entry screenshots: optional thin Read of timesheet surface cues.
   Use for /DLB or, after a brief in-thread, bare implement / Orient / evidence
   drops / fullmonty. Implement always seeds from the thin brief written this
   invoke — never reuse a prior-run brief file. Typesetter required at implement
@@ -14,9 +15,11 @@ description: >-
   fullmonty = implement + autoland ship (no message gate) + pr-clearance. Prove:
   new tests only when Fix-in is 270.
 disable-model-invocation: true
+version: 0.6.4
+source: plugin
 ---
 
-<!-- contrib-managed: devops-leading-brief@0.6.2 — source: ai-devtools/contrib/devops-leading-brief/ — prefer PR there; local edits may be overwritten on sync -->
+<!-- contrib-managed: devops-leading-brief@0.6.4 — source: ai-devtools/contrib/devops-leading-brief/ — prefer PR there; local edits may be overwritten on sync -->
 
 
 # Devops Leading Brief (DLB)
@@ -112,6 +115,17 @@ Ship = (usually) **Ship message gate** → commit → push → ADO PR → CodeAn
 
 **Off** unless those phrases appear. `skip ship` / `do not ship` / `hold` / `no PR` clears intent (and autoland) and keeps offer-only / stop.
 
+## Step 0 — Ledger run start (first action on every invoke)
+
+Do this before any other work, including reading card data or asking for the card id.
+
+1. **Resolve:** check `%USERPROFILE%\.cursor\packs\context-ledger\scripts\Invoke-ContextLedgerEntry.ps1` exists. If it does not, Ledger is not installed: skip the Ledger section for this invoke silently: no chat line, no warning, no retry, no change to DLB's result.
+2. **Start:** run `Invoke-ContextLedgerEntry.ps1 -Entry run_start -SkillId dlb -SkillVersion <version from this file's frontmatter> -VersionSource <source from frontmatter>`, plus `-WorkItemId <id>` when the invoke already carries the id. Take the version and source from this file's frontmatter. Do **not** pipe this call to `Out-Null` or otherwise discard its output: on success it prints the run id, which Ledger needs to link the chat. Run it **alone in its own Shell call** (not combined with `Test-Path` or any other command) and **exactly once per invoke**. Never retry it, even when no run id is visible in the output: Ledger links passively, and a second `run_start` replaces the first and splits the run.
+3. **Report:** on success, put one chat line before other output: `Ledger run <run_id> started`. On failure, follow the Ledger section's rules (retry once, then one chat line with the code).
+4. **Card id later:** if the id was not on the invoke (bare `/DLB`), run `-Entry run_context -WorkItemId <id>` as soon as the operator gives it, before any other step.
+
+The full entry rules are in **Ledger entries (optional)** below.
+
 ## Input
 
 - Required: numeric ADO work item id.
@@ -121,23 +135,78 @@ Ship = (usually) **Ship message gate** → commit → push → ADO PR → CodeAn
 
 Same for both modes. **ADO read order (do not skip ahead):**
 
-1. **ado-core first** — **Dual Resolve** `sicon-ado-core` → `scripts/ado-core.ps1` (plugin direct → newest `plugins/marketplaces|cache` bounded → packs dogfood only if no plugin; never prefer pack). Dot-source; require `Get-AdoCoreWorkItem`, `Get-AdoCoreWorkItemComments`, and `Get-AdoCoreLibraryVersion` **≥ 0.5.0**. Call **`Get-AdoCoreWorkItem -Expand all`** and **`Get-AdoCoreWorkItemComments`**. If comments return `truncated=$true`, surface that in the chat report and brief. Do **not** hand-roll WIT URIs. Do **not** `Read` `ado-core.ps1` into context.
-2. **Hard-coded TFS REST** — only if no usable ado-core path, helpers missing after load, or those calls throw. Full expand **and** comments API + relations (both GETs in the fallback block below).
+1. **ado-core first** — **Dual Resolve** `sicon-ado-core` → `scripts/ado-core.ps1` (plugin direct → newest `plugins/marketplaces|cache` bounded → packs dogfood only if no plugin; never prefer pack). Dot-source; require `Get-AdoCoreWorkItem`, `Get-AdoCoreWorkItemComments`, and `Get-AdoCoreLibraryVersion` **≥ 0.5.0**. Call **`Get-AdoCoreWorkItem -Expand relations`** and **`Get-AdoCoreWorkItemComments`**, then print the **digest** from the block below, never the raw objects. The raw work item is 30,000-50,000 characters (avatars, `_links`, HTML markup, comments with identity objects) and overruns the shell tool's 20,000-character output limit, so the read gets cut off. If comments return `truncated=$true`, surface that in the chat report and brief. Do **not** hand-roll WIT URIs. Do **not** `Read` `ado-core.ps1` into context.
+2. **Hard-coded TFS REST** — only if no usable ado-core path, helpers missing after load, or those calls throw. Expand relations **and** the comments API (both GETs in the fallback block below); apply the same digest rules to what comes back.
 3. **azgit** — last resort only (thin card fields). Never prefer azgit when ado-core already returned a full WI.
 
 Then **Halo** per below; ignore `.eml`/`.msg`; Found in / Fix in; Explorer-ready paths.
 
 ```powershell
-# After Dual Resolve + dot-source ado-core (≥ 0.5.0 helpers):
-$wi = Get-AdoCoreWorkItem -WorkspaceRoot <product-repo> -WorkItemId <id> -Expand all
+# After Dual Resolve + dot-source ado-core (≥ 0.5.0 helpers). ado-core turns on strict mode:
+# read optional properties through Get-DlbProp. Print the digest only, never ConvertTo-Json the raw objects.
+function ConvertTo-DlbText([string]$Html) {
+    if (-not $Html) { return '' }
+    if ($Html.Length -gt 20000) { $Html = $Html.Substring(0, 20000) }
+    $opt = [System.Text.RegularExpressions.RegexOptions]::None
+    $to = [timespan]::FromMilliseconds(250)
+    $t = $Html
+    try {
+        $t = [regex]::Replace($t, '(?is)<(script|style)[^>]*>.*?</\1>', '', $opt, $to)
+        $t = [regex]::Replace($t, '(?is)<img[^>]*?src="([^"]+)"[^>]*>', ' [image: $1] ', $opt, $to)
+        $t = [regex]::Replace($t, '(?is)<a[^>]*?href="([^"]+)"[^>]*>(.*?)</a>', '$2 ($1)', $opt, $to)
+        $t = [regex]::Replace($t, '(?i)<br\s*/?>|</p>|</div>|</li>|</tr>', "`n", $opt, $to)
+        $t = [regex]::Replace($t, '<[^>]+>', '', $opt, $to)
+        $t = [System.Net.WebUtility]::HtmlDecode($t)
+        $t = [regex]::Replace($t, '[ \t]+', ' ', $opt, $to)
+        return ([regex]::Replace($t, '\s*\r?\n\s*', "`n", $opt, $to)).Trim()
+    } catch [System.Text.RegularExpressions.RegexMatchTimeoutException] {
+        return $t.Trim()
+    }
+}
+function Get-DlbProp($Object, [string]$Name) {
+    if ($null -eq $Object) { return $null }
+    $p = $Object.PSObject.Properties[$Name]
+    if ($null -eq $p) { return $null }
+    return $p.Value
+}
+function ConvertTo-DlbValue($Value) {
+    if ($Value -is [string]) { if ($Value -match '<[a-zA-Z/]') { return (ConvertTo-DlbText $Value) }; return $Value }
+    $name = Get-DlbProp $Value 'displayName'
+    if ($name) { return $name }
+    return $Value
+}
+$wi = Get-AdoCoreWorkItem -WorkspaceRoot <product-repo> -WorkItemId <id> -Expand relations
 $comments = Get-AdoCoreWorkItemComments -WorkspaceRoot <product-repo> -WorkItemId <id>
-# If $comments.truncated → note incomplete history in chat + brief
+$noise = '^(WEF_|System\.(Watermark|AuthorizedDate|RevisedDate|PersonId|AuthorizedAs)$)'
+$lines = New-Object 'System.Collections.Generic.List[string]'
+$lines.Add("# #$($wi.id) rev $($wi.rev)")
+foreach ($p in $wi.fields.PSObject.Properties) {
+    if ($p.Name -notmatch $noise) { $lines.Add("$($p.Name): $(ConvertTo-DlbValue $p.Value)") }
+}
+$lines.Add('# relations')
+foreach ($r in @(Get-DlbProp $wi 'relations')) {
+    if ($null -eq $r) { continue }
+    $attr = Get-DlbProp $r 'attributes'
+    $lines.Add("$(Get-DlbProp $r 'rel') | $(Get-DlbProp $r 'url') | $(Get-DlbProp $attr 'name') | $(Get-DlbProp $attr 'comment')")
+}
+$lines.Add("# comments (truncated=$(Get-DlbProp $comments 'truncated'))")
+foreach ($c in @(Get-DlbProp $comments 'comments')) {
+    if ($null -eq $c) { continue }
+    $lines.Add("[$(Get-DlbProp $c 'createdDate')] $(ConvertTo-DlbValue (Get-DlbProp $c 'createdBy')): $(ConvertTo-DlbText ([string](Get-DlbProp $c 'text')))")
+}
+$digest = $lines -join "`n"
+if ($digest.Length -gt 15000) {
+    $path = Join-Path $env:TEMP "dlb-card-<id>.txt"
+    [System.IO.File]::WriteAllText($path, $digest)
+    "Digest is $($digest.Length) chars: written to $path. Read it in sections."
+} else { $digest }
+# If comments show truncated=True → note incomplete history in chat + brief
 # If helpers missing / throw → TFS REST (below), then azgit
 ```
 
 ```text
 # Hard-coded TFS REST only when ado-core helpers unavailable (WI + comments)
-GET https://tfs.sicon.co.uk:8443/tfs/SiconProductsGit/Sicon/_apis/wit/workitems/{id}?$expand=all&api-version=7.0
+GET https://tfs.sicon.co.uk:8443/tfs/SiconProductsGit/Sicon/_apis/wit/workitems/{id}?$expand=relations&api-version=7.0
 GET https://tfs.sicon.co.uk:8443/tfs/SiconProductsGit/Sicon/_apis/wit/workitems/{id}/comments?api-version=7.0-preview.3
 ```
 
@@ -174,6 +243,27 @@ When ADO has a Halo case id (`Custom.CaseNumber`, Halo PSA link, etc.):
 4. Then continue Phase 1 (deeper path/splash analysis) and emit the chat report + thin brief.
 
 **Missing everywhere:** soft — note `Approvals-in-Hub fence: missing` under Sources used; continue without stopping. Do not invent Platform stack from Found-in “Platform” alone when Approvals menu signals are present.
+
+**Not a gate / not Enrich.** No AskQuestion. Not org-pack implement load.
+
+### Approvals timesheet surface cues (thin; optional Findings sharpen)
+
+**Pre-filter (cheap — any):** the card is already obviously timesheet-related — title/tags/AC/Halo, or Paths/Found-in touching timesheet **entry** pages/controls (`TimesheetWeekView`, `TimesheetWeekBatchView`, `SiconTimesheetView`, `SiconTimesheetEntryView`, `TimesheetWeekGrid*`). If not → **skip** (do not Read cues).
+
+**Hard gate (URL evidence is enough to authorize download):** after the ADO digest (and Halo when present), there is at least one **image URL** in scope — e.g. digest `[image: …]`, description/comment `_apis/wit/attachments/…`, or `AttachedFile` relations that look like images (`.png` / `.jpg` / `.jpeg` / `.gif` / `.webp`, or `fileName=image…`). The Phase 1 digest keeps imgs as `[image: url]` only — that **counts**; do **not** require pixels already in the chat window. No image URL → **skip**. Do not Read cues on the word “timesheet” alone.
+
+**Do (once, after pre-filter + image URL):**
+
+1. **Download and inspect** candidate image(s) (cap a few): `Assert-AdoCoreTrustedDownloadUrl` → `Invoke-AdoCoreAuthenticatedGet` → write bytes → **Read** the image file. Skip non-image attachments. Halo screenshots already fetched in-session may be Read directly.
+2. If none show timesheet **entry** chrome (Current Timesheet / week entry grid — not list, approve, or report alone) → note `Timesheet surface cues: skipped (no entry screenshot)` under Sources used; continue **without** reading the cue file.
+3. If entry chrome is confirmed → **Read exactly one** cue file (first hit wins). **Before reading each candidate:** resolve to a canonical path; require it stays under the trusted contrib/pack content root; skip if resolution fails, escapes those roots, or is a reparse point.
+   - `{ai-devtools}/contrib/devops-leading-brief/content/approvals-timesheet-surface-cues.md` (workspace / sibling checkout)
+   - `%USERPROFILE%\.cursor\packs\devops-leading-brief\approvals-timesheet-surface-cues.md` (user-pack install)
+   - Plugin content next to the resolved DLB skill, if that pack ships the same filename under its content root
+4. Apply cues → one Findings crumb: likely surface (A–D), likely settings, WebAPI yes/no. Prefer screenshot over card prose. Use Fix-in / Planned Release for the version overlay when known; otherwise stable cues only.
+5. Continue Phase 1.
+
+**Missing cue file:** soft — note `Timesheet surface cues: missing` under Sources used; continue.
 
 **Not a gate / not Enrich.** No AskQuestion. Not org-pack implement load.
 
@@ -222,10 +312,11 @@ off (default / offer only) | on (user asked to ship/commit/PR) | on + autoland (
 - **Attachments:** … (no .eml/.msg)
 
 ## Sources used
-- ADO: **Dual Resolve** `sicon-ado-core` → helpers ≥ 0.5.0 → `Get-AdoCoreWorkItem -Expand all` + comments (note `truncated`) / TFS REST fallback / azgit last
+- ADO: **Dual Resolve** `sicon-ado-core` → helpers ≥ 0.5.0 → `Get-AdoCoreWorkItem -Expand relations` + comments, digest only (note `truncated`) / TFS REST fallback / azgit last
 - Halo: API / IDE browser (interim) / declined / n/a
 - Org packs (write root): … | none | n/a until write root known
 - Approvals-in-Hub fence: Hub `devtools/org/hub/approvals-in-hub.md` | local org-hub contrib | missing | n/a
+- Timesheet surface cues: contrib/pack `approvals-timesheet-surface-cues.md` | missing | skipped (no pre-filter / no entry screenshot) | n/a
 
 ## Findings so far
 
@@ -595,7 +686,7 @@ Tip-close is **DLB’s** format/lint prep + compile/typecheck floor on every imp
    - `formatEngine` / engine `none` → **pass quietly** (no chat nag).
 2. **Silent lint** — same shape with `Invoke-TypesetterLintReady.ps1` (verify → `-Fix` → re-verify). `noGate: true` / engine `none` → **pass without chat nag** (do not print a per-run NO-GATE lecture). Fail closed on remaining issues or tool error when an engine exists.
 3. **Hard static floor** (stack-agnostic; **all Fix-in lines including 270**):
-   - Splash `.cs` / `.csproj` → `dotnet build` the touched project(s). Exit ≠ 0 → fail closed.
+   - Splash `.cs` / `.csproj` → build the touched project(s): `dotnet build` for SDK-style, `msbuild` for .NET Framework. **Keep the build log out of context:** pass `-nologo -v:minimal '-clp:ErrorsOnly;Summary'` (quote the `-clp` value in PowerShell; an unquoted `;` splits the command), capture with `2>&1`, read `$LASTEXITCODE`, and on exit ≠ 0 print only the first 60 lines. Exit 0 → report pass; do not read or quote the log. Exit ≠ 0 → fail closed.
    - Splash `.ts` / `.tsx` / `.js` / `.jsx` → Read write-root `package.json` `scripts`. Run the **first present** of `typecheck` → `check:types` → `tsc` via `npm run <name>`. **Do not** invent `tsc --noEmit` when no such script exists. **Vitest / `test*` scripts are not a substitute** for this floor (they belong to Prove).
    - No build/typecheck tooling for this splash → honest one-line pass (e.g. “Static floor: no build/typecheck tooling for this splash”). Do **not** claim “passed build/typecheck.”
 4. **Prove** — see **Prove (inline-first)** below.
@@ -740,12 +831,23 @@ When implement is done and ship intent was **not** set (and this was **not** ful
 
 Straight `/DLB <id> implement` skips step 1. **fullmonty** skips this whole section (autoland).
 
+## Ledger entries (optional)
+
+When Ledger is installed, DLB writes its run entries through Ledger's helper. DLB decides **when**; Ledger only records what it is told. When Ledger is **not** installed, skip every step here **silently**: no warning, no retry, no change to DLB's result.
+
+- **Resolve once per invoke (paths only):** Context Ledger has no plugin, so look only at the profile install: `%USERPROFILE%\.cursor\packs\context-ledger\scripts\Invoke-ContextLedgerEntry.ps1`. Not found → skip this section for the invoke. If a Ledger plugin is added later, check the plugin path first and keep this path as the fallback.
+- **`run_start`:** at invocation, before any other work, run `Invoke-ContextLedgerEntry.ps1 -Entry run_start -SkillId dlb -SkillVersion <version> -VersionSource <source> [-WorkItemId <id>]`. Do **not** pipe this call to `Out-Null` or otherwise discard its output: on success it prints the run id, and Ledger links the chat to the run from that printed id (with a store lookup as backstop). Run it **alone in its own Shell call** (not combined with `Test-Path` or any other command) and **exactly once per invoke**. Never retry it, even when no run id is visible in the output: Ledger links passively, and a second `run_start` replaces the first and splits the run. Take `version` and `source` from this skill's own frontmatter, which is already loaded; do **not** Read the file again. Pass `-WorkItemId` when `/DLB <id>` already carries it; omit it on a bare `/DLB`.
+- **`run_context`:** when the work item id becomes known after a bare `/DLB` (the user supplies it), run `Invoke-ContextLedgerEntry.ps1 -Entry run_context -WorkItemId <id> | Out-Null`. Do not resend values that are unchanged.
+- **`run_end`:** a run is one `/DLB` start, however many prompts follow it in this chat. It ends when a `/pr-clearance` loop or a `/codeant-triage` loop finishes in this chat, whether DLB started it or the user did. When one finishes, run `Invoke-ContextLedgerEntry.ps1 -Entry run_end -Outcome <clearance|triage> | Out-Null`, using `clearance` for `/pr-clearance` and `triage` for `/codeant-triage` (including its uapscan variants). `/pr-clearance` runs CodeAnt triage silently inside itself: that inner triage is **not** a `/codeant-triage` end, so send one entry for the outer loop only. The two are different kinds of run and do not occur in the same run: `/pr-clearance` is the hands-off path, `/codeant-triage` is the hands-on path for specific input and changes. Each has its own end trigger and its own `-Outcome`. If the same kind of loop finishes again later in the chat, send another; Ledger keeps the latest. Everything between the start and that end sends nothing.
+- Successful entries are silent: do not mention them in chat.
+- **Failures are not silent.** If an entry is rejected (non-zero exit), retry it once with corrected values. If it still fails, post one short line in chat, for example `Ledger entry run_end not recorded: <code>`, using the code the helper returns and never the values. Then carry on with the work. A Ledger failure never blocks DLB's own result.
+
 ## Rules
 
 - ADO primary; Halo supports the card (never the reverse).
-- **ADO reads:** **Dual Resolve** `sicon-ado-core` → `scripts/ado-core.ps1` → verify version ≥ 0.5.0 + WI helpers → `Get-AdoCoreWorkItem -Expand all` + comments (surface `truncated`) → on miss/fail TFS REST → azgit last; no hand-rolled WIT URIs; do not `Read` ado-core.ps1.
+- **ADO reads:** **Dual Resolve** `sicon-ado-core` → `scripts/ado-core.ps1` → verify version ≥ 0.5.0 + WI helpers → `Get-AdoCoreWorkItem -Expand relations` + comments, digest only (surface `truncated`) → on miss/fail TFS REST → azgit last; no hand-rolled WIT URIs; do not `Read` ado-core.ps1.
 - **Halo:** prefer API; if case id exists and API fails → **navigate the IDE browser to the known ticket URL** (reuse Halo tab, else any tab, else `browser_navigate`). **Do not ask the user to open Halo.** Login prompt → wait; if still login, continue brief without Halo. Yield only if browser tools are missing / navigate throws, or the user declines. Never demote that ask to Enrich after a finished brief.
-- **Brief:** rich **chat** report (findings + Enrich); purge stale `{id}` paths then **trimmed implementer brief file** (no Enrich / Next / Links followed; mandatory **Constitution** **Reuse → Minimal → YAGNI**; single Brief block with labeled **In tip** / **Out of tip** / **Blast radius** / **Splash** / **Prove notes** / weak-AC fences when needed); stop; user need not say “enrich” — fold-ins update chat + file; Enrich is never a gate option. **Approvals-in-Hub:** when triggered, Read Hub `approvals-in-hub.md` if present else local org-hub contrib if available — then harden Paths/brief; menu/screenshot beats Found-in; WAP settings not Platform PR. **Points smell** (chat Subjective when StoryPoints vs blast radius already mismatched; Enrich only if tip width/Splash would change) is chat-only, not a stop, not tip-broaden authority, not thin-file content. Do **not** call azgit `get_refine_spec_prompt` / `get_triage_prompt` or paste Hub AC / PO Description into the brief or ADO.
+- **Brief:** rich **chat** report (findings + Enrich); purge stale `{id}` paths then **trimmed implementer brief file** (no Enrich / Next / Links followed; mandatory **Constitution** **Reuse → Minimal → YAGNI**; single Brief block with labeled **In tip** / **Out of tip** / **Blast radius** / **Splash** / **Prove notes** / weak-AC fences when needed); stop; user need not say “enrich” — fold-ins update chat + file; Enrich is never a gate option. **Approvals-in-Hub:** when triggered, Read Hub `approvals-in-hub.md` if present else local org-hub contrib if available — then harden Paths/brief; menu/screenshot beats Found-in; WAP settings not Platform PR. **Timesheet surface cues:** after timesheet pre-filter **and** digest/Halo image URL(s) — download+Read image(s); only if entry chrome is confirmed, Read `approvals-timesheet-surface-cues.md` once; soft-miss / skip otherwise. **Points smell** (chat Subjective when StoryPoints vs blast radius already mismatched; Enrich only if tip width/Splash would change) is chat-only, not a stop, not tip-broaden authority, not thin-file content. Do **not** call azgit `get_refine_spec_prompt` / `get_triage_prompt` or paste Hub AC / PO Description into the brief or ADO.
 - **Implement:** on `/DLB … implement` **or** post-brief go-ahead per **Detect implement**: **Read the this-invoke thin brief file** as **sole** card-truth **and initial seed**; clean tree; do not re-paste the fat chat report; do not reuse prior-run briefs; **inline** unless user pinned Superpowers; Brief must have **Blast radius** + **In tip** + **Out of tip** before first edit (rewrite if missing — no human blast-radius/refactor gate); **Org pack load** + **typesetter Dual Resolve (required)** then Implement policy (**Reuse → Minimal → YAGNI** + three lanes) always applies. Missing typesetter → stop before coding. Ask only on real product-decision blockers.
 - **No opportunistic fixes** / out-of-tip perf-alignment-drive-by in this tip — record under **Out of tip**; separate card. Path prerequisites of the chosen path stay **in tip**.
 - **Tip close:** after product code, before ship — silent typesetter format → lint (scripts + `-Fix`; never slash ask UX) → hard static floor (dotnet build / repo `typecheck|check:types|tsc` script when present; else honest pass; Vitest ≠ typecheck) → Prove. Amend → re-enter from format prep. Engine none / NO-GATE → quiet pass (no nag).

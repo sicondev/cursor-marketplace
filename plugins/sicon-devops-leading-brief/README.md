@@ -12,8 +12,9 @@ Install from the Sicon Team Marketplace, then use `/DLB` in chat.
 | DLB skill body | `adapters/cursor/skills/devops-leading-brief/SKILL.md` | **Plugin-first:** `plugins\sicon-devops-leading-brief\…` or newest under **`plugins\marketplaces\`** / **`plugins\cache\`**; dogfood `%USERPROFILE%\.cursor\skills\devops-leading-brief\SKILL.md` only if no plugin |
 | Trigger rule | `adapters/cursor/rules/dlb-triggers.mdc` | Plugin or profile `rules/dlb-triggers.mdc` |
 | Pack README | `content/README.md` | Plugin content or dogfood `%USERPROFILE%\.cursor\packs\devops-leading-brief\README.md` |
+| Timesheet surface cues | `content/approvals-timesheet-surface-cues.md` | Dogfood `%USERPROFILE%\.cursor\packs\devops-leading-brief\approvals-timesheet-surface-cues.md` (plugin content root if shipped) |
 
-This pack’s `content/` is README-only; adapters carry the Cursor surfaces. Prefer Team Marketplace plugin `sicon-devops-leading-brief` over packs dogfood.
+This pack’s `content/` holds the README plus thin optional cue files (e.g. timesheet surface cues); adapters carry the Cursor surfaces. Prefer Team Marketplace plugin `sicon-devops-leading-brief` over packs dogfood.
 
 ## Commands
 
@@ -23,7 +24,7 @@ This pack’s `content/` is README-only; adapters carry the Cursor surfaces. Pre
 | `/DLB <id> implement` | Implement — **inline** (Superpowers only if pinned); ship offer by default |
 | `/DLB <id> fullmonty` | Implement + ship **autoland** (no Enrich stop / ship offer / message gate) + `/pr-clearance` **to quiet** when available (else warn + skip); product decisions early; disregard security broaden |
 
-**Tip close (Implement / fullmonty):** after product code, before ship — Dual Resolve **typesetter** must already have succeeded at implement entry (fail closed if missing). Then silent format → silent lint (typesetter **scripts** + `-Fix`; never `/format-ready` / `/lint-ready` ask UX) → hard static floor → Prove. Engine none / NO-GATE → quiet pass (no per-run nag). Static floor: .NET = `dotnet build` touched projects (all Fix-in lines, including **270**); Hub/TS = first present `package.json` script among `typecheck` → `check:types` → `tsc` only (do not invent `tsc --noEmit`; Vitest ≠ typecheck). Missing floor tool → honest pass. Amend after tip-close → re-enter from format prep.
+**Tip close (Implement / fullmonty):** after product code, before ship — Dual Resolve **typesetter** must already have succeeded at implement entry (fail closed if missing). Then silent format → silent lint (typesetter **scripts** + `-Fix`; never `/format-ready` / `/lint-ready` ask UX) → hard static floor → Prove. Engine none / NO-GATE → quiet pass (no per-run nag). Static floor: .NET = `dotnet build` / `msbuild` touched projects with errors-only output (`-nologo -v:minimal '-clp:ErrorsOnly;Summary'`; first 60 lines on failure) (all Fix-in lines, including **270**); Hub/TS = first present `package.json` script among `typecheck` → `check:types` → `tsc` only (do not invent `tsc --noEmit`; Vitest ≠ typecheck). Missing floor tool → honest pass. Amend after tip-close → re-enter from format prep.
 
 **Prove / Fix-in:** new unit-test *files* only when card **Fix in** is **270** (mainline). Fix-in **260** (and other non-270) → build + existing splash tests only. Cherry to another version → product paths by default (omit `*Tests*`, `*.test.*` / `*.spec.*`, `__tests__/**`, and project-file churn unless Join).
 
@@ -32,6 +33,8 @@ This pack’s `content/` is README-only; adapters carry the Cursor surfaces. Pre
 **Points smell (0.6.1+):** fat-chat only. When `Microsoft.VSTS.Scheduling.StoryPoints` is set **and** blast radius / tip fan-out already looks mismatched, emit one Subjective line; Enrich ask only if the answer would change In tip / Splash. Silence when points are unset or look consistent. Not a gate, not thin-brief content, not tip-broaden authority.
 
 **Approvals-in-Hub pre-brief (0.6.2+):** when Hub + Approvals menu/signals appear on the card, Read Hub `devtools/org/hub/approvals-in-hub.md` if present; else local org-hub contrib if available (`packs/org-hub/…` or installed user pack). Not a whole Hub org-pack load. Menu/screenshot product node beats Found-in assembly names; Approvals-in-Hub uses WAP settings, not Platform/Orders purchase requisitions.
+
+**Timesheet surface cues (0.6.4+):** optional Findings sharpen only. Pre-filter = card/Paths already obviously timesheet-related; hard gate = digest/Halo **image URL**(s) (ADO keeps imgs as `[image: url]` — that counts). Download+Read image(s); only if timesheet **entry** chrome is confirmed, Read `approvals-timesheet-surface-cues.md` once. Soft-miss / skip otherwise. Not a gate; not keyword-only.
 
 **Non-goals of tip-close:** nineyards format/lint composition; adding ESLint/analyzer rules to product repos; changing slash ask-first UX for `/format-ready` / `/lint-ready`.
 
