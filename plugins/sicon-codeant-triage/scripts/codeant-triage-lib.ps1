@@ -510,17 +510,19 @@ function Test-IsCodeAntMetaThread {
     if (-not (Test-PsObjectHasProperty -Object $Thread -Name 'comments')) { return $false }
 
     # Status-family allowlist: Code Ant author + first-heading match (not a human phrase mention).
-    # Live posts often prefix emoji / shortcodes (e.g. "## <robot> CodeAnt AI - Review Status",
-    # "# :checkered_flag: CodeAnt Quality Gate Results") - keep the allowlist tolerant of that.
+    # Live posts often prefix emoji, shortcodes, or HTML badge <a><img/></a>&nbsp; junk before the
+    # title (e.g. "## <robot> CodeAnt AI - Review Status", badge "CodeAnt Review Status",
+    # "# :checkered_flag: CodeAnt Quality Gate Results"). Keep the allowlist tolerant of that.
     # Patterns must stay pure ASCII: this file is UTF-8 without BOM and Windows PowerShell 5.1
     # decodes it as ANSI, so any literal non-ASCII char (e.g. an em dash) loads as mojibake and
     # never matches live content. Use regex escapes such as \u2014 instead.
     $headerPatterns = @(
         '(?m)^##\s+(?:\S+\s+)?Ticket Scope Review\b'
-        '(?m)^##\s+(?:\S+\s+)?CodeAnt AI\s*[-\u2014]\s*Review Status\b'
-        '(?m)^#{1,2}\s+(?::[\w+]+:\s*)?CodeAnt Quality Gate Results\b'
+        (Get-CodeAntReviewStatusHeaderPattern)
+        (Get-CodeAntQualityGateHeaderPattern)
         (Get-CodeAntNitpickHeaderPattern)
-        '(?m)^(?:##\s+|\*\*)?CodeAnt PR Risk\b'
+        (Get-CodeAntPrRiskHeaderPattern)
+        (Get-CodeAntCoverageReportHeaderPattern)
     )
     foreach ($threadComment in (Get-AdoThreadComments -Thread $Thread)) {
         if ((Get-AdoCommentAuthorDisplayName -Comment $threadComment) -ne $script:CodeAntAuthorName) { continue }
@@ -536,7 +538,7 @@ function Test-IsCodeAntMetaThread {
 function Clear-CodeAntMetaThreads {
     <#
     .SYNOPSIS
-      Marks active CodeAnt meta/status threads Closed (Ticket Scope / Review Status / Quality Gate / Nitpicks / PR Risk).
+      Marks active CodeAnt meta/status threads Closed (Ticket Scope / Review Status / Quality Gate / Coverage Report / Nitpicks / PR Risk).
     #>
     param(
         [Parameter(Mandatory = $true)]
@@ -632,13 +634,16 @@ function Get-CodeAntFileFindingsFromThreads {
 #   2. "CodeAnt Nitpicks" - numbered suggestions whose file/line live only in a
 #      markdown link (`path:line`) on the line under each #### heading.
 #      Headings are either plain "## CodeAnt Nitpicks" or the same title after
-#      a badge image link and &nbsp; (see Get-CodeAntNitpickHeaderPattern).
-# Both are normalised here. Nitpicks become comment-equivalent findings (same
-# Path/Line/Comment shape as file findings, Source = 'nitpick'). Quality Gate
-# detail rows become *security findings* (source/gate/path/line/type/confidence/
-# status/resultsUrl/metaThreadId) kept separate from file findings: they have no
-# ADO thread of their own, so they must never be folded into activeFindingCount
-# or completed per finding (see the disposition model in codeant-review-state.ps1).
+#      HTML badge junk (see Get-CodeAntMetaHeaderDecorPrefix).
+# Meta clear also closes Coverage Report / PR Risk / Review Status status posts
+# that use the same badge-prefixed H2 shape (no finding extraction for Coverage).
+# Both finding-bearing families are normalised here. Nitpicks become
+# comment-equivalent findings (same Path/Line/Comment shape as file findings,
+# Source = 'nitpick'). Quality Gate detail rows become *security findings*
+# (source/gate/path/line/type/confidence/status/resultsUrl/metaThreadId) kept
+# separate from file findings: they have no ADO thread of their own, so they
+# must never be folded into activeFindingCount or completed per finding (see the
+# disposition model in codeant-review-state.ps1).
 # This file must stay pure ASCII (PS 5.1 decodes UTF-8-no-BOM as ANSI); all
 # non-ASCII match characters below use regex \uXXXX escapes or [char] casts.
 
@@ -883,7 +888,7 @@ function Get-CodeAntQualityGateFromThreads {
     foreach ($thread in @(Get-CodeAntReviewThreadListSafe -Threads $Threads)) {
         if ($null -eq $thread) { continue }
         if (-not (Test-IsActiveAdoThread -Status (Get-CodeAntThreadStatusText -Thread $thread))) { continue }
-        $comment = Get-CodeAntMetaComment -Thread $thread -HeaderPattern '(?m)^#{1,2}\s+(?::[\w+]+:\s*)?CodeAnt Quality Gate Results\b'
+        $comment = Get-CodeAntMetaComment -Thread $thread -HeaderPattern (Get-CodeAntQualityGateHeaderPattern)
         if ($null -eq $comment) { continue }
         $threadId = 0
         $rawId = Get-PsObjectPropertyValue -Object $thread -Name 'id' -Default 0
@@ -1021,6 +1026,63 @@ function Get-CodeAntDismissedMetaFindingKeys {
     return $keys
 }
 
+function Get-CodeAntMetaHeaderDecorPrefix {
+    <#
+    .SYNOPSIS
+      Optional badge / shortcode / emoji junk between heading hashes and the CodeAnt title.
+    .DESCRIPTION
+      Live CodeAnt H2s often insert one or more HTML badge anchors (and &nbsp;),
+      :shortcodes:, or a single emoji token before the title. A literal NBSP is
+      already covered by \s; the HTML entity &nbsp; is matched explicitly.
+      ASCII only: this file is UTF-8 without BOM and Windows PowerShell 5.1
+      decodes it as ANSI.
+    #>
+    return '(?:(?:<[^>]+>|&nbsp;|:\w+:)\s*|\S+\s+)*'
+}
+
+function Get-CodeAntReviewStatusHeaderPattern {
+    <#
+    .SYNOPSIS
+      Heading regex for a CodeAnt Review Status meta comment.
+    .DESCRIPTION
+      Matches legacy "CodeAnt AI - Review Status" / em-dash forms (optional emoji)
+      and the badge-prefixed "CodeAnt Review Status" title used on live posts.
+    #>
+    return ('(?m)^##\s+' + (Get-CodeAntMetaHeaderDecorPrefix) + '(?:CodeAnt AI\s*[-\u2014]\s*Review Status|CodeAnt Review Status)\b')
+}
+
+function Get-CodeAntQualityGateHeaderPattern {
+    <#
+    .SYNOPSIS
+      Heading regex for a CodeAnt Quality Gate Results meta comment.
+    .DESCRIPTION
+      Matches plain, :shortcode:-prefixed, and HTML-badge H1/H2 forms of
+      "CodeAnt Quality Gate Results".
+    #>
+    return ('(?m)^#{1,2}\s+' + (Get-CodeAntMetaHeaderDecorPrefix) + 'CodeAnt Quality Gate Results\b')
+}
+
+function Get-CodeAntCoverageReportHeaderPattern {
+    <#
+    .SYNOPSIS
+      Heading regex for a CodeAnt Coverage Report meta comment.
+    .DESCRIPTION
+      Coverage Report is a pathless status post (close on finalize; no finding
+      extraction). Matches plain and HTML-badge H2 forms.
+    #>
+    return ('(?m)^##\s+' + (Get-CodeAntMetaHeaderDecorPrefix) + 'CodeAnt Coverage Report\b')
+}
+
+function Get-CodeAntPrRiskHeaderPattern {
+    <#
+    .SYNOPSIS
+      Heading regex for a CodeAnt PR Risk meta comment.
+    .DESCRIPTION
+      Matches bold "**CodeAnt PR Risk" and H2 forms (plain or HTML-badge prefix).
+    #>
+    return ('(?m)^(?:##\s+' + (Get-CodeAntMetaHeaderDecorPrefix) + '|\*\*)CodeAnt PR Risk\b')
+}
+
 function Get-CodeAntNitpickHeaderPattern {
     <#
     .SYNOPSIS
@@ -1031,7 +1093,7 @@ function Get-CodeAntNitpickHeaderPattern {
       already covered by \s, so it is not a separate alternative. ASCII only:
       this file is UTF-8 without BOM and Windows PowerShell 5.1 decodes it as ANSI.
     #>
-    return '(?m)^##\s+(?:(?:<[^>]+>|&nbsp;)\s*)*CodeAnt Nitpicks\b'
+    return ('(?m)^##\s+' + (Get-CodeAntMetaHeaderDecorPrefix) + 'CodeAnt Nitpicks\b')
 }
 
 function Get-CodeAntNitpickFindingsFromThreads {

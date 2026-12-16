@@ -401,19 +401,76 @@ if ($badgeNitpicks.Count -eq 1) {
     Assert-True ($badgeNitpicks[0].Source -eq 'nitpick') 'badge nitpick Source'
 }
 Assert-True (Test-IsCodeAntMetaThread -Thread $metaPrRisk) 'PR Risk is meta'
+
+# Live HTML-badge H2s from Approvals PR 32893 (threads 197752/197754/197755/197758).
+# Built from ASCII string fragments so PS 5.1 ANSI decoding cannot mangle fixtures.
+$codeAntBadgeLink = '<a href="https://codeant.ai/" title="CodeAnt AI"><img src="https://example.invalid/codeant.svg" width="28" height="28" alt="CodeAnt" /></a>&nbsp;'
+$viewResultsBadgeLink = '<a href="https://app.codeant.ai/quality-gates/results?repo=x&amp;commit_id=abc&amp;service=azure-devops"><img src="https://example.invalid/view-results.svg" width="132" height="32" align="right" alt="View results" /></a>'
+$metaStatusBadge = [pscustomobject]@{
+    id       = 315
+    status   = 'active'
+    comments = @([pscustomobject]@{
+            id      = 1
+            author  = $codeAntAuthor
+            content = ("## $codeAntBadgeLink CodeAnt Review Status`n`n---`n`n**Review completed**")
+        })
+}
+$metaGateBadge = [pscustomobject]@{
+    id       = 316
+    status   = 'active'
+    comments = @([pscustomobject]@{
+            id      = 1
+            author  = $codeAntAuthor
+            content = ("## $viewResultsBadgeLink $codeAntBadgeLink CodeAnt Quality Gate Results`n`n## Overall Status: PASSED`n`n| Quality Gate | Status | Details |`n|---|---|---|`n| **Secrets** | PASSED | No secrets |`n`n[View Full Results](https://app.codeant.ai/quality-gates/results?repo=x&commit_id=abc&service=azure-devops)")
+        })
+}
+$metaCoverageBadge = [pscustomobject]@{
+    id       = 317
+    status   = 'active'
+    comments = @([pscustomobject]@{
+            id      = 1
+            author  = $codeAntAuthor
+            content = ("## $viewResultsBadgeLink $codeAntBadgeLink CodeAnt Coverage Report`n`n---`n`n<sub>Commit <code>abc</code></sub>")
+        })
+}
+$metaPrRiskBadge = [pscustomobject]@{
+    id       = 318
+    status   = 'active'
+    comments = @([pscustomobject]@{
+            id      = 1
+            author  = $codeAntAuthor
+            content = ("## $codeAntBadgeLink CodeAnt PR Risk`n`n---`n`n**Low Risk**")
+        })
+}
+$humanMentionCoverage = [pscustomobject]@{
+    id       = 319
+    status   = 'active'
+    comments = @([pscustomobject]@{
+            id      = 1
+            author  = $humanAuthor
+            content = 'Did the Coverage Report look green?'
+        })
+}
+Assert-True (Test-IsCodeAntMetaThread -Thread $metaStatusBadge) 'badge Review Status is meta'
+Assert-True (Test-IsCodeAntMetaThread -Thread $metaGateBadge) 'badge Quality Gate is meta'
+Assert-True (Test-IsCodeAntMetaThread -Thread $metaCoverageBadge) 'badge Coverage Report is meta'
+Assert-True (Test-IsCodeAntMetaThread -Thread $metaPrRiskBadge) 'badge PR Risk is meta'
+Assert-True ($null -ne (Get-CodeAntQualityGateFromThreads -Threads @($metaGateBadge))) 'badge Quality Gate header still parses'
 Assert-True (-not (Test-IsCodeAntMetaThread -Thread $kickThread)) 'kick is not meta'
 Assert-True (-not (Test-IsCodeAntMetaThread -Thread $fileThread)) 'file thread is not meta'
 Assert-True (-not (Test-IsCodeAntMetaThread -Thread $humanThread)) 'human prose is not meta'
 Assert-True (-not (Test-IsCodeAntMetaThread -Thread $humanMentionGate)) 'human Quality Gate mention is not meta'
 Assert-True (-not (Test-IsCodeAntMetaThread -Thread $humanMentionPrRisk)) 'human PR Risk mention is not meta'
+Assert-True (-not (Test-IsCodeAntMetaThread -Thread $humanMentionCoverage)) 'human Coverage Report mention is not meta'
 
 $script:CodeAntStatusCalls.Clear()
 $metaCleared = Clear-CodeAntMetaThreads -PullRequestId $prId -Threads @(
     $metaTicket, $metaTicketEmoji, $metaStatus, $metaStatusEmoji, $metaGate, $metaGateEmoji, $metaNitpicks, $metaPrRisk,
-    $kickThread, $fileThread, $humanThread, $humanMentionGate, $humanMentionPrRisk
+    $metaStatusBadge, $metaGateBadge, $metaCoverageBadge, $metaPrRiskBadge,
+    $kickThread, $fileThread, $humanThread, $humanMentionGate, $humanMentionPrRisk, $humanMentionCoverage
 )
-Assert-True ($metaCleared.ResolvedCount -eq 8) 'meta clear resolves eight meta threads'
-Assert-True ((@($metaCleared.ThreadIds | Sort-Object) -join ',') -eq '301,302,303,308,310,311,312,313') 'meta clear thread ids'
+Assert-True ($metaCleared.ResolvedCount -eq 12) 'meta clear resolves twelve meta threads'
+Assert-True ((@($metaCleared.ThreadIds | Sort-Object) -join ',') -eq '301,302,303,308,310,311,312,313,315,316,317,318') 'meta clear thread ids'
 foreach ($call in $script:CodeAntStatusCalls.ToArray()) {
     Assert-True ($call.Status -eq 'Closed') "meta clear uses Closed (thread $($call.ThreadId))"
 }
