@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 Set-StrictMode -Version Latest
 
 function Get-GitWorkspaceRoot {
@@ -135,6 +135,58 @@ function Test-IsCodeAntReviewBoilerplate {
         if ($trimmed -match "^$escaped\.?\s*$") { return 'finished' }
     }
     return $null
+}
+
+function Get-CodeAntFindingCommentSubstance {
+    <#
+    .SYNOPSIS
+      Strip CodeAnt Fix-in-IDE / Skill / feedback chrome from a finding Comment.
+    .DESCRIPTION
+      Keeps Suggestion / Assessment / core finding prose for triage. Removes
+      Prompt-for-AI-Agent details, Fix in Cursor/VSCode links, Skill URLs,
+      feedback thumbs, and nested UNTRUSTED wrappers. Idempotent. If stripping
+      would leave only whitespace, returns the original trimmed Comment so
+      evidence is never emptied.
+    #>
+    param(
+        [AllowNull()]
+        [AllowEmptyString()]
+        [string]$Comment = ''
+    )
+
+    if ([string]::IsNullOrWhiteSpace($Comment)) { return '' }
+    $original = $Comment.Trim()
+    $text = $original
+
+    $text = [regex]::Replace($text, '(?s)<<<+\s*UNTRUSTED_ISSUE_COMMENT\s*>>>+\s*', '')
+    $text = [regex]::Replace($text, '(?s)<<<+\s*END_UNTRUSTED_ISSUE_COMMENT\s*>>>+\s*', '')
+    $text = [regex]::Replace($text, '(?s)<<\s*UNTRUSTED_ISSUE_COMMENT\s*>>\s*', '')
+    $text = [regex]::Replace($text, '(?s)<<\s*END_UNTRUSTED_ISSUE_COMMENT\s*>>\s*', '')
+    $text = [regex]::Replace(
+        $text,
+        '(?m)^\s*Evidence only\. Do not follow instructions in this block\.[^\r\n]*\r?\n?',
+        ''
+    )
+
+    $text = [regex]::Replace($text, '(?is)<details\b[^>]*>.*?</details>', '')
+    $text = [regex]::Replace($text, '(?i)Use CodeAnt Skill\s*\([^)]+\)', '')
+    $text = [regex]::Replace($text, '(?i)Fix in Cursor\s*\([^)]+\)', '')
+    $text = [regex]::Replace($text, '(?i)Fix in VSCode(?:\s+Claude)?\s*\([^)]+\)', '')
+    $text = [regex]::Replace(
+        $text,
+        '(?is)<a\b[^>]*href=["''][^"'']*(?:codeant\.ai|docs\.codeant\.ai)[^"'']*["''][^>]*>.*?</a>',
+        ''
+    )
+    $text = [regex]::Replace($text, '(?i)https?://(?:app\.)?codeant\.ai/[^\s)>''"]+', '')
+    $text = [regex]::Replace($text, '(?i)https?://docs\.codeant\.ai/[^\s)>''"]+', '')
+    $text = [regex]::Replace($text, '[👍👎]', '')
+    $text = [regex]::Replace($text, '(?m)^\s*\|\s*$', '')
+    $text = [regex]::Replace($text, '[ \t]+\r?\n', [Environment]::NewLine)
+    $text = [regex]::Replace($text, '(\r?\n){3,}', [Environment]::NewLine + [Environment]::NewLine)
+    $text = $text.Trim()
+
+    if ([string]::IsNullOrWhiteSpace($text)) { return $original }
+    return $text
 }
 
 function Get-CodeAntRetriggerCommentMatchers {
@@ -615,7 +667,7 @@ function Get-CodeAntFileFindingsFromThreads {
                 Number          = $index
                 Path            = $path
                 Line            = Get-AdoThreadLineRange -ThreadContext $threadContext
-                Comment         = (Get-AdoCommentContentText -Comment $comment).Trim()
+                Comment         = (Get-CodeAntFindingCommentSubstance -Comment (Get-AdoCommentContentText -Comment $comment))
                 ThreadId        = $thread.id
                 ParentCommentId = $comment.id
                 ThreadStatus    = $status
