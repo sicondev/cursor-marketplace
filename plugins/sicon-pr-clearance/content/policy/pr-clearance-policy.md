@@ -1,4 +1,4 @@
-<!-- contrib-managed: pr-clearance@0.3.11 — source: ai-devtools/contrib/pr-clearance/ — prefer PR there; local edits may be overwritten on sync -->
+<!-- contrib-managed: pr-clearance@0.3.12 — source: ai-devtools/contrib/pr-clearance/ — prefer PR there; local edits may be overwritten on sync -->
 
 # PR clearance Policy (agent)
 
@@ -10,6 +10,8 @@ For each finding:
 2. If `decision.action` is `dismiss` → complete dismissed with `decision.reason`. No implement. No ask.
 3. If `continue`: read `Comment` plus current code at `Path` / `Line`. Resolve with `Resolve-PrClearanceFindingPath` under the repo root only. Reject absolute paths and `..`. No catalog read.
 4. Return `{ action: pass | ask | already, reason }`.
+
+Script dismiss (same port, no agent choice) already covers fuse rows and **performance / micro-optimization-only** findings with no plausible security, exploitation, correctness, or bug risk. That class is clearance law — do not re-open it on continue.
 
 | When | Action |
 |------|--------|
