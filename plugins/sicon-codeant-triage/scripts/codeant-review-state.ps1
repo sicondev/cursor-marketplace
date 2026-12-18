@@ -322,11 +322,9 @@ function Get-CodeAntReviewThreadById {
 
     $threadIdInt = ConvertTo-CodeAntReviewThreadId -ThreadId $ThreadId
     Import-CodeAntAdoCore | Out-Null
-    $endpoints = Resolve-AdoCoreEndpoints -WorkspaceRoot $WorkspaceRoot -Collection $Collection `
-        -Project $Project -Repository $Repository -ServerUrl $ServerUrl
-    Assert-AdoCoreTrustedApiBase -ApiBase $endpoints.ApiBase
-    $uri = "$($endpoints.ApiBase)/pullRequests/$PullRequestId/threads/$threadIdInt`?api-version=7.0"
-    return Invoke-RestMethod -Uri $uri -Method Get -UseDefaultCredentials
+    return Get-AdoCorePullRequestThread -PullRequestId $PullRequestId -ThreadId $threadIdInt `
+        -WorkspaceRoot $WorkspaceRoot -Collection $Collection -Project $Project `
+        -Repository $Repository -ServerUrl $ServerUrl
 }
 
 function Select-CodeAntReviewLaterFinishedRow {

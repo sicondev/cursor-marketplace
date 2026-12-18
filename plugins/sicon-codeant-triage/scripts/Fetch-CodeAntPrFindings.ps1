@@ -31,17 +31,19 @@ $ErrorActionPreference = 'Stop'
 
 . (Join-Path $PSScriptRoot 'codeant-triage-lib.ps1')
 
-$endpoints = Resolve-AdoCodeAntTriageEndpoints -Collection $Collection -Project $Project -Repository $Repository -ServerUrl $ServerUrl
+Import-CodeAntAdoCore | Out-Null
+$endpoints = Resolve-AdoCoreEndpoints -Collection $Collection -Project $Project -Repository $Repository -ServerUrl $ServerUrl
 $ServerUrl = $endpoints.ServerUrl
 $Collection = $endpoints.Collection
 $Project = $endpoints.Project
 $Repository = $endpoints.Repository
-$apiBase = $endpoints.ApiBase
-$prUri = "$apiBase/pullRequests/$PullRequestId`?api-version=7.0"
-$threadsUri = "$apiBase/pullRequests/$PullRequestId/threads?api-version=7.0"
 
-$pr = Invoke-RestMethod -Uri $prUri -Method Get -UseDefaultCredentials
-$threadsResponse = Invoke-RestMethod -Uri $threadsUri -Method Get -UseDefaultCredentials
+$pr = Get-AdoCorePullRequest -PullRequestId $PullRequestId -ApiBase $endpoints.ApiBase
+# Assign first: ado-core returns a comma-wrapped object[] so PowerShell does not unroll it.
+# @(...) around that call would nest the whole list as one element.
+$adoThreads = Get-AdoCorePullRequestThreads -PullRequestId $PullRequestId `
+    -Collection $Collection -Project $Project -Repository $Repository -ServerUrl $ServerUrl
+$threadList = @($adoThreads)
 
 $sourceBranch = ($pr.sourceRefName -replace '^refs/heads/', '')
 $targetBranch = ($pr.targetRefName -replace '^refs/heads/', '')
@@ -50,21 +52,7 @@ if ($pr.PSObject.Properties.Name -contains 'reviewers') {
     $reviewers = $pr.reviewers
 }
 $approved = Get-RequiredReviewerApproved -Reviewers $reviewers
-$prUrl = @(
-    $ServerUrl
-    'tfs'
-    [Uri]::EscapeDataString($Collection)
-    [Uri]::EscapeDataString($Project)
-    '_git'
-    [Uri]::EscapeDataString($Repository)
-    'pullrequest'
-    [string]$PullRequestId
-) -join '/'
-
-$threadList = @()
-if ($threadsResponse.PSObject.Properties.Name -contains 'value' -and $null -ne $threadsResponse.value) {
-    $threadList = @($threadsResponse.value)
-}
+$prUrl = Get-AdoCorePullRequestWebUrl -Endpoints $endpoints -PullRequestId $PullRequestId
 
 $allFindings = @(Get-CodeAntFileFindingsFromThreads -Threads $threadList)
 # Nitpicks are comment-equivalent findings embedded in a meta thread; they join
