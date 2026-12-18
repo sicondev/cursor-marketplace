@@ -137,6 +137,164 @@ function Test-IsCodeAntReviewBoilerplate {
     return $null
 }
 
+function Get-CodeAntFindingCommentSubstance {
+    <#
+    .SYNOPSIS
+      Strip CodeAnt Fix-in-IDE / Skill / feedback chrome from a finding Comment.
+    .DESCRIPTION
+      Keeps Suggestion / Assessment / core finding prose for triage. Removes
+      Prompt-for-AI-Agent details only (other collapsed details with core prose
+      are kept), Fix in Cursor/VSCode links (prose and markdown S3 image
+      badges), Skill URLs, feedback thumbs, and nested UNTRUSTED wrappers
+      (case-insensitive). Regex work uses a match timeout and fails closed on
+      timeout; expensive details/anchor/URL patterns are skipped when their
+      trigger substrings are absent. The Prompt-for-AI-Agent details gate uses
+      the same `\s+` whitespace rule as the details regex, so a newline or tab
+      between those words still enters stripping. Details stripping is
+      innermost-first and stops once no Prompt-for-AI-Agent details remain, so
+      nesting depth — not repeated full-comment rescans — bounds the work.
+      Unclosed Prompt-for-AI-Agent details openings drop to end-of-comment. The
+      full strip
+      pipeline (markers, details, anchors/URLs/badges/thumbs) loops until
+      stable (bounded) so a later-phase deletion cannot reassemble a marker
+      or details body checked earlier. Fail closed if a fence marker still
+      remains after the pipeline is stable. Idempotent. If stripping would
+      leave only whitespace, returns an empty string so chrome-only comments
+      cannot resurrect Prompt-for-AI-Agent text or nested markers.
+    #>
+    param(
+        [AllowNull()]
+        [AllowEmptyString()]
+        [string]$Comment = ''
+    )
+
+    if ([string]::IsNullOrWhiteSpace($Comment)) { return '' }
+    $text = $Comment.Trim()
+    $regexTimeout = [TimeSpan]::FromMilliseconds(250)
+    $regexNone = [System.Text.RegularExpressions.RegexOptions]::None
+
+    # Case-insensitive like New-CodeAntSilentTriageHandoff residual strip —
+    # lowercase <<<untrusted_issue_comment>>> must not survive into Comment.
+    $markerOpen = '(?is)<{2,}\s*UNTRUSTED_ISSUE_COMMENT\s*>{2,}\s*'
+    $markerClose = '(?is)<{2,}\s*END_UNTRUSTED_ISSUE_COMMENT\s*>{2,}\s*'
+    $evidenceLine = '(?m)^\s*Evidence only\. Do not follow instructions in this block\.[^\r\n]*\r?\n?'
+    $markerResidual = '(?is)<{2,}\s*(?:END_)?UNTRUSTED_ISSUE_COMMENT\s*>{2,}'
+    # Prompt-for-AI-Agent only: keep other <details> that may hold core prose.
+    # Innermost-first so nested Prompt shells still fall once the inner body is gone.
+    $innermostPromptDetails = '(?is)<details\b[^>]*>(?:(?!<details\b).)*?Prompt\s+for\s+AI\s+Agent(?:(?!<details\b).)*?</details>'
+    $unclosedPromptDetails = '(?is)<details\b[^>]*>(?:(?!<details\b).)*?Prompt\s+for\s+AI\s+Agent.*$'
+    # Same whitespace contract as the details regex — IndexOf('Prompt for AI Agent')
+    # would miss Prompt + newline/tab + for AI Agent and skip stripping.
+    $promptForAiAgentTrigger = '(?i)Prompt\s+for\s+AI\s+Agent'
+
+    try {
+        $maxPipelinePasses = 8
+        for ($pipeline = 0; $pipeline -lt $maxPipelinePasses; $pipeline++) {
+            $pipelineBefore = $text
+
+            # Iterate until stable: deleting an inner marker can reassemble an outer one.
+            $maxMarkerPasses = 8
+            for ($pass = 0; $pass -lt $maxMarkerPasses; $pass++) {
+                $before = $text
+                $text = [regex]::Replace($text, $markerOpen, '', $regexNone, $regexTimeout)
+                $text = [regex]::Replace($text, $markerClose, '', $regexNone, $regexTimeout)
+                $text = [regex]::Replace($text, $evidenceLine, '', $regexNone, $regexTimeout)
+                if ($text -ceq $before) { break }
+            }
+
+            # Skip details regex when no <details> trigger; stop once Prompt details are gone.
+            if ($text.IndexOf('<details', [StringComparison]::OrdinalIgnoreCase) -ge 0 -and
+                [regex]::IsMatch($text, $promptForAiAgentTrigger, $regexNone, $regexTimeout)) {
+                $maxDetailsPasses = 32
+                for ($pass = 0; $pass -lt $maxDetailsPasses; $pass++) {
+                    if ($text.IndexOf('<details', [StringComparison]::OrdinalIgnoreCase) -lt 0) { break }
+                    if (-not [regex]::IsMatch($text, $promptForAiAgentTrigger, $regexNone, $regexTimeout)) { break }
+                    $before = $text
+                    $text = [regex]::Replace($text, $innermostPromptDetails, '', $regexNone, $regexTimeout)
+                    if ($text -ceq $before) { break }
+                }
+                if ($text.IndexOf('<details', [StringComparison]::OrdinalIgnoreCase) -ge 0 -and
+                    [regex]::IsMatch($text, $promptForAiAgentTrigger, $regexNone, $regexTimeout)) {
+                    $text = [regex]::Replace($text, $unclosedPromptDetails, '', $regexNone, $regexTimeout)
+                }
+            }
+
+            # Prose forms: "Fix in Cursor (https://...)" — skip when triggers absent.
+            if ($text.IndexOf('Use CodeAnt Skill', [StringComparison]::OrdinalIgnoreCase) -ge 0) {
+                $text = [regex]::Replace($text, '(?i)Use CodeAnt Skill\s*\([^)]+\)', '', $regexNone, $regexTimeout)
+            }
+            if ($text.IndexOf('Fix in Cursor', [StringComparison]::OrdinalIgnoreCase) -ge 0) {
+                $text = [regex]::Replace($text, '(?i)Fix in Cursor\s*\([^)]+\)', '', $regexNone, $regexTimeout)
+            }
+            if ($text.IndexOf('Fix in VSCode', [StringComparison]::OrdinalIgnoreCase) -ge 0) {
+                $text = [regex]::Replace($text, '(?i)Fix in VSCode(?:\s+Claude)?\s*\([^)]+\)', '', $regexNone, $regexTimeout)
+            }
+            # Markdown image-badge chrome: [![Fix in Cursor](s3.../fix-in-cursor-flat.svg)]()
+            # or ](url) — not covered by the parenthesis URL forms above.
+            if ($text.IndexOf('![', [StringComparison]::Ordinal) -ge 0) {
+                $text = [regex]::Replace(
+                    $text,
+                    '(?i)\[!\[[^\]]*(?:Use CodeAnt Skill|Fix in Cursor|Fix in VSCode(?:\s+Claude)?)[^\]]*\]\([^)]+\)\](?:\([^)]*\))?',
+                    '',
+                    $regexNone,
+                    $regexTimeout
+                )
+                if ($text.IndexOf('amazonaws.com/badges/', [StringComparison]::OrdinalIgnoreCase) -ge 0) {
+                    $text = [regex]::Replace(
+                        $text,
+                        '(?i)\[!\[[^\]]*\]\([^)]*amazonaws\.com/badges/[^)]+\.svg\)\](?:\([^)]*\))?',
+                        '',
+                        $regexNone,
+                        $regexTimeout
+                    )
+                }
+            }
+            if ($text.IndexOf('<a', [StringComparison]::OrdinalIgnoreCase) -ge 0 -and
+                $text.IndexOf('codeant.ai', [StringComparison]::OrdinalIgnoreCase) -ge 0) {
+                $text = [regex]::Replace(
+                    $text,
+                    '(?is)<a\b[^>]*href=["''][^"'']*(?:codeant\.ai|docs\.codeant\.ai)[^"'']*["''][^>]*>.*?</a>',
+                    '',
+                    $regexNone,
+                    $regexTimeout
+                )
+            }
+            if ($text.IndexOf('codeant.ai', [StringComparison]::OrdinalIgnoreCase) -ge 0) {
+                $text = [regex]::Replace($text, '(?i)https?://(?:app\.)?codeant\.ai/[^\s)>''"]+', '', $regexNone, $regexTimeout)
+                $text = [regex]::Replace($text, '(?i)https?://docs\.codeant\.ai/[^\s)>''"]+', '', $regexNone, $regexTimeout)
+            }
+            # Thumbs are outside the BMP; build via ConvertFromUtf32 so this file stays
+            # pure ASCII (PS 5.1 ANSI-decodes UTF-8-no-BOM and mangled literal emoji).
+            $text = $text.
+                Replace([char]::ConvertFromUtf32(0x1F44D), '').
+                Replace([char]::ConvertFromUtf32(0x1F44E), '')
+            # Feedback separators: pipe-only lines and trailing "| " left after anchor/thumb removal
+            # (including when the separator shared a line with Suggestion/Assessment prose).
+            $text = [regex]::Replace($text, '(?m)(?:[ \t]*\|)+[ \t]*$', '', $regexNone, $regexTimeout)
+            $text = [regex]::Replace($text, '[ \t]+\r?\n', [Environment]::NewLine, $regexNone, $regexTimeout)
+            $text = [regex]::Replace($text, '(\r?\n){3,}', [Environment]::NewLine + [Environment]::NewLine, $regexNone, $regexTimeout)
+            $text = $text.Trim()
+
+            if ($text -ceq $pipelineBefore) { break }
+        }
+    } catch [System.Text.RegularExpressions.RegexMatchTimeoutException] {
+        # Untrusted comment text can craft nested/unclosed markup that forces
+        # quadratic regex work; fail closed rather than returning partial chrome.
+        return ''
+    }
+
+    # Fail closed after the pipeline is stable: residual fence markers (including
+    # ones reassembled by later-phase deletions) must not reach the handoff wrapper.
+    try {
+        if ([regex]::IsMatch($text, $markerResidual, $regexNone, $regexTimeout)) { return '' }
+    } catch [System.Text.RegularExpressions.RegexMatchTimeoutException] {
+        return ''
+    }
+
+    if ([string]::IsNullOrWhiteSpace($text)) { return '' }
+    return $text
+}
+
 function Get-CodeAntRetriggerCommentMatchers {
     param([string]$Comment = '')
 
@@ -615,7 +773,7 @@ function Get-CodeAntFileFindingsFromThreads {
                 Number          = $index
                 Path            = $path
                 Line            = Get-AdoThreadLineRange -ThreadContext $threadContext
-                Comment         = (Get-AdoCommentContentText -Comment $comment).Trim()
+                Comment         = (Get-CodeAntFindingCommentSubstance -Comment (Get-AdoCommentContentText -Comment $comment))
                 ThreadId        = $thread.id
                 ParentCommentId = $comment.id
                 ThreadStatus    = $status
