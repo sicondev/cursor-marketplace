@@ -319,12 +319,16 @@ function Initialize-PrClearanceDefaultTools {
             'Complete-ReviewFinding' = { param($Finding, $Disposition, $Reply, $PullRequestId, $WorkspaceRoot) Complete-CodeAntReviewFinding -Finding $Finding -Disposition $Disposition -Reply $Reply -PullRequestId $PullRequestId -WorkspaceRoot $WorkspaceRoot }
             'Complete-ReviewMetaFindings' = { param($Findings, $Disposition, $Reply, $PullRequestId, $WorkspaceRoot) Complete-CodeAntReviewMetaFindings -Findings $Findings -Disposition $Disposition -Reply $Reply -PullRequestId $PullRequestId -WorkspaceRoot $WorkspaceRoot }
             'New-SpecialistHandoff'     = {
-                param($Path, $Issues, $PullRequestId, $WorkspaceRoot, $Guidance)
+                param($Path, $Issues, $PullRequestId, $WorkspaceRoot, $Guidance, $PriorContext)
                 if (-not (Get-Command -Name New-CodeAntSilentTriageHandoff -ErrorAction SilentlyContinue)) {
                     throw "Tool 'codeant-triage' is installed but missing New-CodeAntSilentTriageHandoff. Upgrade the codeant-triage tool, then retry /pr-clearance."
                 }
+                $handoffCmd = Get-Command -Name New-CodeAntSilentTriageHandoff
+                if (-not $handoffCmd.Parameters.ContainsKey('PriorContext')) {
+                    throw "Tool 'codeant-triage' is installed but missing PriorContext on New-CodeAntSilentTriageHandoff. Upgrade the codeant-triage tool, then retry /pr-clearance."
+                }
                 $safeIssues = Protect-PrClearanceSpecialistIssuesForHandoff -Issues $Issues
-                New-CodeAntSilentTriageHandoff -Path $Path -Issues $safeIssues -PullRequestId $PullRequestId -WorkspaceRoot $WorkspaceRoot -Guidance $Guidance
+                New-CodeAntSilentTriageHandoff -Path $Path -Issues $safeIssues -PullRequestId $PullRequestId -WorkspaceRoot $WorkspaceRoot -Guidance $Guidance -PriorContext $PriorContext
             }
             'Invoke-Specialist'        = {
                 param($Path, $Issues, $PullRequestId, $WorkspaceRoot, $PreparedResults)
@@ -1039,7 +1043,9 @@ function New-PrClearanceSpecialistHandoff {
         [Parameter(Mandatory = $true)][int]$PullRequestId,
         [Parameter(Mandatory = $true)][string]$WorkspaceRoot,
         [string]$Guidance = '',
-        [string]$CompileEvidence = ''
+        [string]$CompileEvidence = '',
+        $Register = $null,
+        [string]$PriorContext = ''
     )
     $want = Get-PrClearanceNormalizedPath -Path $Path
     foreach ($i in @($Issues)) {
@@ -1051,8 +1057,12 @@ function New-PrClearanceSpecialistHandoff {
     $null = Resolve-PrClearanceFindingPath -RepoRoot $root -Path $Path
     $safeIssues = Protect-PrClearanceSpecialistIssuesForHandoff -Issues $Issues
     $safeGuidance = Protect-PrClearanceSpecialistGuidanceForHandoff -Guidance $Guidance -CompileEvidence $CompileEvidence
+    $safePrior = [string]$PriorContext
+    if ([string]::IsNullOrWhiteSpace($safePrior) -and $null -ne $Register) {
+        $safePrior = Get-PrClearanceSpecialistPriorContext -Register $Register -Path $Path
+    }
     $op = Invoke-PrClearanceOperation -Port specialist -Operation 'New-SpecialistHandoff'
-    return & $op $Path @($safeIssues) $PullRequestId $root $safeGuidance
+    return & $op $Path @($safeIssues) $PullRequestId $root $safeGuidance $safePrior
 }
 
 function Get-PrClearanceDismissedReply {
@@ -1154,10 +1164,37 @@ function New-PrClearanceActRegister {
         joinedPaths            = @()
         joinedTipSha           = ''
         joinedHunks            = @()
+        pathHunks              = @()
+        pathTipSha             = ''
         specialistSessionId    = ''
         specialistHandoffAt    = ''
         specialistHandoffPath  = ''
     }
+}
+
+function ConvertTo-PrClearanceHunkStore {
+    <#
+    .SYNOPSIS
+      Keep only hunk objects that have a path. Windows PowerShell ConvertTo-Json
+      writes an empty array from a subexpression as {}, which reloads as one
+      empty object and would otherwise throw under StrictMode.
+    #>
+    param($Value)
+    $kept = New-Object 'System.Collections.Generic.List[object]'
+    foreach ($item in @($Value)) {
+        if ($null -eq $item) { continue }
+        $hasPath = $false
+        foreach ($prop in @($item.PSObject.Properties)) {
+            if ([string]$prop.Name -eq 'path') {
+                $hasPath = $true
+                break
+            }
+        }
+        if (-not $hasPath) { continue }
+        if ([string]::IsNullOrWhiteSpace([string]$item.path)) { continue }
+        [void]$kept.Add($item)
+    }
+    return $kept
 }
 
 function Read-PrClearanceActRegister {
@@ -1211,7 +1248,15 @@ function Read-PrClearanceActRegister {
     }
     $joinedHunks = @()
     if ($obj.PSObject.Properties.Name -contains 'joinedHunks' -and $null -ne $obj.joinedHunks) {
-        $joinedHunks = @($obj.joinedHunks)
+        $joinedHunks = @(ConvertTo-PrClearanceHunkStore -Value $obj.joinedHunks)
+    }
+    $pathHunks = @()
+    if ($obj.PSObject.Properties.Name -contains 'pathHunks' -and $null -ne $obj.pathHunks) {
+        $pathHunks = @(ConvertTo-PrClearanceHunkStore -Value $obj.pathHunks)
+    }
+    $pathTip = ''
+    if ($obj.PSObject.Properties.Name -contains 'pathTipSha' -and $null -ne $obj.pathTipSha) {
+        $pathTip = [string]$obj.pathTipSha
     }
     $specialistSessionId = ''
     if ($obj.PSObject.Properties.Name -contains 'specialistSessionId' -and $null -ne $obj.specialistSessionId) {
@@ -1237,6 +1282,8 @@ function Read-PrClearanceActRegister {
         joinedPaths           = $joined
         joinedTipSha          = $joinedTip
         joinedHunks           = $joinedHunks
+        pathHunks             = $pathHunks
+        pathTipSha            = $pathTip
         specialistSessionId   = $specialistSessionId
         specialistHandoffAt   = $specialistHandoffAt
         specialistHandoffPath = $specialistHandoffPath
@@ -1280,7 +1327,9 @@ function Save-PrClearanceActRegister {
         clearancePathsFrozen  = [bool]$Register.clearancePathsFrozen
         joinedPaths           = @($Register.joinedPaths)
         joinedTipSha          = [string]$Register.joinedTipSha
-        joinedHunks           = @($Register.joinedHunks)
+        joinedHunks           = @(ConvertTo-PrClearanceHunkStore -Value $Register.joinedHunks)
+        pathHunks             = @(ConvertTo-PrClearanceHunkStore -Value $(if ($Register.PSObject.Properties.Name -contains 'pathHunks') { $Register.pathHunks } else { @() }))
+        pathTipSha            = $(if ($Register.PSObject.Properties.Name -contains 'pathTipSha' -and $null -ne $Register.pathTipSha) { [string]$Register.pathTipSha } else { '' })
         specialistSessionId   = $sessionId
         specialistHandoffAt   = $handoffAt
         specialistHandoffPath = $handoffPath
@@ -1700,7 +1749,7 @@ function Get-PrClearanceRegisterHunkRanges {
     )
     $norm = Get-PrClearanceNormalizedPath -Path $Path
     $ranges = New-Object 'System.Collections.Generic.List[object]'
-    foreach ($hunk in @($Register.joinedHunks)) {
+    foreach ($hunk in @(ConvertTo-PrClearanceHunkStore -Value $Register.joinedHunks)) {
         if ((Get-PrClearanceNormalizedPath -Path ([string]$hunk.path)) -ne $norm) {
             continue
         }
@@ -1818,7 +1867,7 @@ function Add-PrClearanceActRegisterJoin {
     }
 
     $priorByPath = @{}
-    foreach ($hunk in @($Register.joinedHunks)) {
+    foreach ($hunk in @(ConvertTo-PrClearanceHunkStore -Value $Register.joinedHunks)) {
         $rawPath = [string]$hunk.path
         $path = Get-PrClearanceNormalizedPath -Path $rawPath
         if ([string]::IsNullOrWhiteSpace($path)) {
@@ -1898,6 +1947,304 @@ function Add-PrClearanceActRegisterJoin {
         $Register.joinedTipSha = $Sha
     }
     return $Register
+}
+
+function Get-PrClearanceRegisterPathHintRanges {
+    param(
+        [Parameter(Mandatory = $true)]
+        $Register,
+
+        [Parameter(Mandatory = $true)]
+        [string]$Path
+    )
+    $norm = Get-PrClearanceNormalizedPath -Path $Path
+    $ranges = New-Object 'System.Collections.Generic.List[object]'
+    $store = @()
+    if ($Register.PSObject.Properties.Name -contains 'pathHunks' -and $null -ne $Register.pathHunks) {
+        $store = @(ConvertTo-PrClearanceHunkStore -Value $Register.pathHunks)
+    }
+    foreach ($hunk in $store) {
+        if ((Get-PrClearanceNormalizedPath -Path ([string]$hunk.path)) -ne $norm) {
+            continue
+        }
+        foreach ($r in @($hunk.ranges)) {
+            [void]$ranges.Add([pscustomobject]@{
+                    start = [int]$r.start
+                    end   = [int]$r.end
+                })
+        }
+    }
+    return $ranges.ToArray()
+}
+
+function Format-PrClearanceHintRanges {
+    param($Ranges)
+    $parts = New-Object 'System.Collections.Generic.List[string]'
+    foreach ($r in @($Ranges)) {
+        $start = [int]$r.start
+        $end = [int]$r.end
+        if ($start -eq $end) {
+            [void]$parts.Add([string]$start)
+        }
+        else {
+            [void]$parts.Add("$start-$end")
+        }
+    }
+    if ($parts.Count -eq 0) {
+        return 'none'
+    }
+    return [string]::Join(', ', $parts.ToArray())
+}
+
+function Add-PrClearanceActRegisterPathHints {
+    param(
+        [Parameter(Mandatory = $true)]
+        $Register,
+
+        $Hunks,
+
+        [string]$Sha = '',
+
+        [string]$RepoRoot = ''
+    )
+    # Read-hint store for PR paths only. Join / joinedHunks stay helper-scope.
+    $newByPath = @{}
+    $pathDisplay = @{}
+    foreach ($h in @($Hunks)) {
+        $rawPath = [string]$h.path
+        $path = Get-PrClearanceNormalizedPath -Path $rawPath
+        if ([string]::IsNullOrWhiteSpace($path)) {
+            continue
+        }
+        if (-not (Test-PrClearancePathInChangedPaths -Register $Register -Path $path)) {
+            continue
+        }
+        if (-not ($pathDisplay.Keys -contains $path)) {
+            $pathDisplay[$path] = (Get-PrClearanceGitPathLiteral -Path $rawPath)
+        }
+        if (-not ($newByPath.Keys -contains $path)) {
+            $newByPath[$path] = New-Object 'System.Collections.Generic.List[object]'
+        }
+        foreach ($r in @($h.ranges)) {
+            [void]$newByPath[$path].Add([pscustomobject]@{
+                    start = [int]$r.start
+                    end   = [int]$r.end
+                })
+        }
+    }
+
+    $priorByPath = @{}
+    $priorStore = @()
+    if ($Register.PSObject.Properties.Name -contains 'pathHunks' -and $null -ne $Register.pathHunks) {
+        $priorStore = @(ConvertTo-PrClearanceHunkStore -Value $Register.pathHunks)
+    }
+    foreach ($hunk in $priorStore) {
+        $rawPath = [string]$hunk.path
+        $path = Get-PrClearanceNormalizedPath -Path $rawPath
+        if ([string]::IsNullOrWhiteSpace($path)) {
+            continue
+        }
+        if (-not (Test-PrClearancePathInChangedPaths -Register $Register -Path $path)) {
+            continue
+        }
+        if (-not ($pathDisplay.Keys -contains $path)) {
+            $pathDisplay[$path] = (Get-PrClearanceGitPathLiteral -Path $rawPath)
+        }
+        if (-not ($priorByPath.Keys -contains $path)) {
+            $priorByPath[$path] = New-Object 'System.Collections.Generic.List[object]'
+        }
+        foreach ($r in @($hunk.ranges)) {
+            [void]$priorByPath[$path].Add([pscustomobject]@{
+                    start = [int]$r.start
+                    end   = [int]$r.end
+                })
+        }
+    }
+
+    $allPaths = @(@($priorByPath.Keys) + @($newByPath.Keys) | Select-Object -Unique)
+
+    $prevTip = ''
+    if ($Register.PSObject.Properties.Name -contains 'pathTipSha' -and $null -ne $Register.pathTipSha) {
+        $prevTip = [string]$Register.pathTipSha
+    }
+    $needRemap = (-not [string]::IsNullOrWhiteSpace($prevTip)) -and (-not [string]::IsNullOrWhiteSpace($Sha)) -and ($prevTip -ne $Sha)
+    if ($needRemap -and [string]::IsNullOrWhiteSpace($RepoRoot)) {
+        throw 'RepoRoot is required to remap path Read hints to a new Sha.'
+    }
+
+    $nextHunks = New-Object 'System.Collections.Generic.List[object]'
+    foreach ($path in $allPaths) {
+        $key = [string]$path
+        $gitPath = $key
+        if (($pathDisplay.Keys -contains $key) -and -not [string]::IsNullOrWhiteSpace([string]$pathDisplay[$key])) {
+            $gitPath = [string]$pathDisplay[$key]
+        }
+        $remapped = @()
+        $priorRanges = @()
+        if ($priorByPath.Keys -contains $key) {
+            $priorRanges = @($priorByPath[$key].ToArray())
+        }
+        if ($priorRanges.Count -gt 0) {
+            if ($needRemap) {
+                $remapped = @(Move-GitCoreLineRanges -RepoRoot $RepoRoot -Path $gitPath -FromRef $prevTip -ToRef $Sha -Ranges $priorRanges)
+            }
+            else {
+                $remapped = $priorRanges
+            }
+        }
+        $added = @()
+        if ($newByPath.Keys -contains $key) {
+            $added = @($newByPath[$key].ToArray())
+        }
+        $merged = @(Merge-PrClearanceLineRanges -Ranges (@($remapped) + @($added)))
+        if ($merged.Count -eq 0) {
+            continue
+        }
+        [void]$nextHunks.Add([pscustomobject]@{
+                path   = $gitPath
+                ranges = $merged
+            })
+    }
+
+    $Register.pathHunks = @($nextHunks.ToArray())
+    if (-not [string]::IsNullOrWhiteSpace($Sha)) {
+        $Register.pathTipSha = $Sha
+    }
+    return $Register
+}
+
+function Protect-PrClearancePriorContextToken {
+    param(
+        [AllowEmptyString()]
+        [string]$Value = ''
+    )
+    # Digest interpolations are trusted prompt lines. Keep each token on one
+    # line and break fence markers so a decoded git path or register string
+    # cannot inject new prompt lines.
+    $s = [string]$Value
+    if ([string]::IsNullOrEmpty($s)) { return '' }
+    $sb = New-Object 'System.Text.StringBuilder'
+    foreach ($ch in $s.ToCharArray()) {
+        $code = [int][char]$ch
+        if ([char]::IsControl($ch) -or $code -eq 0x2028 -or $code -eq 0x2029) {
+            continue
+        }
+        [void]$sb.Append($ch)
+    }
+    $s = $sb.ToString()
+    $s = $s.Replace('<<<', '<<').Replace('>>>', '>>')
+    $s = $s.Replace('```', "'''")
+    return $s.Trim()
+}
+
+function Get-PrClearancePriorContextTipSha {
+    param(
+        [AllowEmptyString()]
+        [string]$Sha = ''
+    )
+    $s = Protect-PrClearancePriorContextToken -Value $Sha
+    if ($s -match '^[0-9a-fA-F]+$') { return $s }
+    return ''
+}
+
+function Get-PrClearanceSpecialistPriorContext {
+    param(
+        [Parameter(Mandatory = $true)]
+        $Register,
+
+        [Parameter(Mandatory = $true)]
+        [AllowEmptyString()]
+        [string]$Path
+    )
+    $norm = Get-PrClearanceNormalizedPath -Path $Path
+    $lines = New-Object 'System.Collections.Generic.List[string]'
+    [void]$lines.Add('PriorContext (Read hint only; it does not change Path scope):')
+
+    if ([string]::IsNullOrWhiteSpace($norm)) {
+        $amended = New-Object 'System.Collections.Generic.List[string]'
+        $hintLines = New-Object 'System.Collections.Generic.List[string]'
+        $tip = ''
+        if ($Register.PSObject.Properties.Name -contains 'pathTipSha' -and $null -ne $Register.pathTipSha) {
+            $tip = Get-PrClearancePriorContextTipSha -Sha ([string]$Register.pathTipSha)
+        }
+        if ([string]::IsNullOrWhiteSpace($tip) -and $Register.PSObject.Properties.Name -contains 'joinedTipSha') {
+            $tip = Get-PrClearancePriorContextTipSha -Sha ([string]$Register.joinedTipSha)
+        }
+        $pathStore = @()
+        if ($Register.PSObject.Properties.Name -contains 'pathHunks' -and $null -ne $Register.pathHunks) {
+            $pathStore = @(ConvertTo-PrClearanceHunkStore -Value $Register.pathHunks)
+        }
+        foreach ($hunk in $pathStore) {
+            $p = Protect-PrClearancePriorContextToken -Value (Get-PrClearanceGitPathLiteral -Path ([string]$hunk.path))
+            if ([string]::IsNullOrWhiteSpace($p)) { continue }
+            [void]$amended.Add($p)
+            [void]$hintLines.Add("- $p : $(Format-PrClearanceHintRanges -Ranges @($hunk.ranges))")
+        }
+        foreach ($hunk in @(ConvertTo-PrClearanceHunkStore -Value $Register.joinedHunks)) {
+            $p = Protect-PrClearancePriorContextToken -Value (Get-PrClearanceGitPathLiteral -Path ([string]$hunk.path))
+            if ([string]::IsNullOrWhiteSpace($p)) { continue }
+            if (-not ($amended.Contains($p))) {
+                [void]$amended.Add($p)
+            }
+            [void]$hintLines.Add("- $p : $(Format-PrClearanceHintRanges -Ranges @($hunk.ranges))")
+        }
+        [void]$lines.Add('Path: (pathless)')
+        if ($amended.Count -eq 0) {
+            [void]$lines.Add('ClearanceAmendedPaths: none')
+            [void]$lines.Add('ReadHintRanges: none')
+        }
+        else {
+            [void]$lines.Add("ClearanceAmendedPaths: $([string]::Join(', ', $amended.ToArray()))")
+            if (-not [string]::IsNullOrWhiteSpace($tip)) {
+                [void]$lines.Add("TipSha: $tip")
+            }
+            [void]$lines.Add('ReadHintRanges:')
+            foreach ($hl in $hintLines) {
+                [void]$lines.Add($hl)
+            }
+        }
+        [void]$lines.Add('Start at the finding evidence. Inspect Read-hint ranges for a prior clearance edit. Widen if inconclusive. Full-file Read is last.')
+        return [string]::Join([Environment]::NewLine, $lines.ToArray())
+    }
+
+    $joined = Test-PrClearanceFindingInJoinedPaths -Register $Register -Path $norm
+    $onPr = Test-PrClearancePathInChangedPaths -Register $Register -Path $norm
+    $amendCount = Get-PrClearancePathAmendCount -Register $Register -Path $norm
+    $ranges = @()
+    $tipSha = ''
+    if ($joined) {
+        $ranges = @(Get-PrClearanceRegisterHunkRanges -Register $Register -Path $norm)
+        if ($Register.PSObject.Properties.Name -contains 'joinedTipSha') {
+            $tipSha = Get-PrClearancePriorContextTipSha -Sha ([string]$Register.joinedTipSha)
+        }
+    }
+    elseif ($onPr) {
+        $ranges = @(Get-PrClearanceRegisterPathHintRanges -Register $Register -Path $norm)
+        if ($Register.PSObject.Properties.Name -contains 'pathTipSha' -and $null -ne $Register.pathTipSha) {
+            $tipSha = Get-PrClearancePriorContextTipSha -Sha ([string]$Register.pathTipSha)
+        }
+    }
+    $amendedFlag = ($amendCount -gt 0) -or ($ranges.Count -gt 0)
+    $pathLine = Protect-PrClearancePriorContextToken -Value $norm
+    if ([string]::IsNullOrWhiteSpace($pathLine)) { $pathLine = '(path)' }
+    [void]$lines.Add("Path: $pathLine")
+    if ($amendedFlag) {
+        [void]$lines.Add('ClearanceAmended: true')
+    }
+    else {
+        [void]$lines.Add('ClearanceAmended: false')
+    }
+    if ($amendedFlag -and -not [string]::IsNullOrWhiteSpace($tipSha)) {
+        [void]$lines.Add("TipSha: $tipSha")
+    }
+    [void]$lines.Add("ReadHintRanges: $(Format-PrClearanceHintRanges -Ranges $ranges)")
+    if ($joined) {
+        [void]$lines.Add('This Path is a joined helper. Read-hint ranges are living tip land. Later comments on this helper stay in review scope only on that land. Full-file Read is last when the land window is inconclusive.')
+    }
+    else {
+        [void]$lines.Add('Start at the finding line. Inspect Read-hint ranges for a prior clearance edit that may already satisfy the comment. Widen if inconclusive. Full-file Read is last. Hints do not shrink edit scope on a PR file.')
+    }
+    return [string]::Join([Environment]::NewLine, $lines.ToArray())
 }
 
 function Test-PrClearanceFingerprintExhausted {
