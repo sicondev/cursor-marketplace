@@ -241,8 +241,24 @@ Assert-True ($handoff.Prompt -match 'already = true') 'handoff Prompt returns al
 Assert-True ($handoff.Prompt -match 'helper outside this Path') 'handoff Prompt still allows a required helper join'
 Assert-True ($handoff.Prompt -match 'report\.paths') 'handoff Prompt requires extra files in report.paths'
 Assert-True ($handoff.Prompt -match 'Do not rework an earlier Path') 'handoff Prompt leaves settled Paths alone unless this Path needs them'
+Assert-True ($handoff.Prompt -match 'Full-file Read last') 'handoff Prompt keeps full-file Read as last resort'
+Assert-True ($handoff.Prompt -match 'do not rewrite a whole file with Write') 'handoff Prompt bans whole-file Write'
+Assert-True ($handoff.Prompt -match 'Same-handoff memory') 'handoff Prompt uses same-handoff already memory'
+Assert-True ($handoff.Prompt -match 'git diff on this Path') 'handoff Prompt checks Path diff before full-file Read'
+Assert-True ($handoff.Prompt -notmatch 'PriorContext \(Read hint') 'handoff without PriorContext omits the digest'
 Assert-True ($md -match 'helper outside this Path') 'silent-triage md allows a required helper'
 Assert-True ($md -match 'Earlier Paths from this Act') 'silent-triage md keeps earlier Act Paths in context'
+Assert-True ($md -match 'PriorContext') 'silent-triage md documents PriorContext Read hints'
+Assert-True ($md -match 'Full-file Read last') 'silent-triage md keeps full-file Read as last resort'
+Assert-True ($md -match 'Do not rewrite a whole product file') 'silent-triage md bans whole-file Write'
+
+$priorDigest = "PriorContext (Read hint only; it does not change Path scope):`nPath: src/foo.cs`nClearanceAmended: true`nTipSha: abc123`nReadHintRanges: 4-8"
+$priorHandoff = New-CodeAntSilentTriageHandoff -Path 'src/Foo.cs' -Issues @($foo) -PullRequestId 7 -WorkspaceRoot 'C:\tmp\ws' -PriorContext $priorDigest
+Assert-True ($priorHandoff.Prompt -match 'ReadHintRanges: 4-8') 'handoff Prompt includes PriorContext ranges'
+Assert-True ($priorHandoff.Prompt -match 'abc123') 'handoff Prompt includes PriorContext tip SHA'
+$priorBad = $false
+try { $null = New-CodeAntSilentTriageHandoff -Path 'src/Foo.cs' -Issues @($foo) -PullRequestId 7 -WorkspaceRoot 'C:\tmp\ws' -PriorContext "bad$([char]0)digest" } catch { $priorBad = $true }
+Assert-True $priorBad 'PriorContext with control characters is rejected'
 Assert-True (@($handoff.IssueIds) -contains '10') 'handoff IssueIds includes issue'
 Assert-True (@($handoff.Skills).Count -ge 1) 'handoff Skills non-empty when silent-triage.md resolves'
 Assert-True ($handoff.Skills[0] -match 'codeant-silent-triage\.md$') 'Skills point at silent-triage contract'
