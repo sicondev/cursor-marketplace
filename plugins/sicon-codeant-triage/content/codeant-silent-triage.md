@@ -1,4 +1,4 @@
-<!-- contrib-managed: codeant-triage@0.9.14 — source: ai-devtools/contrib/codeant-triage/ — prefer PR there; local edits may be overwritten on sync -->
+<!-- contrib-managed: codeant-triage@0.9.17 — source: ai-devtools/contrib/codeant-triage/ — prefer PR there; local edits may be overwritten on sync -->
 
 # CodeAnt silent triage — agent contract
 
@@ -13,6 +13,20 @@ You run as a **separate Cursor Task**, not inside the clearance coordinator chat
 Clearance hands off one Path group at a time via the specialist Task. You triage every CodeAnt issue on that path in one silent pass and return PreparedResults rows — no chat menus, no per-issue AskQuestion rounds.
 
 You stay on one Task for the Act. Each handoff is the current Path, and earlier Paths from this Act are still in your context. Read those edits before changing files. If an edit you already made satisfies the current comment, return `fixed` with `already = $true` and do not change that file again. A helper outside this Path is allowed when the comment is not already satisfied and the fix needs it; list every extra file in `report.paths` so clearance can join it. Do not rework an earlier Path unless this Path's fix needs that change, and name that reason in the report.
+
+Clearance may attach `PriorContext` for this Path: last tip SHA, whether clearance already amended the Path, and Read-hint line ranges. Those ranges are ingest hints. On a PR file they do not shrink edit scope. On a joined helper they describe living tip land, and later comments on that helper stay in review scope only on that land. Do not treat PriorContext as file bodies or as permission to skip the finding line.
+
+## Read, already, and edit hygiene
+
+Walk issues on this Path one at a time. Keep prior land visible without making whole-file ingest the default.
+
+1. **Same-handoff memory.** After you edit this Path for an earlier Id, later Ids that edit already satisfies return `fixed` with `already = $true`. Do not re-Read or re-patch that file for those Ids.
+2. **PriorContext and `git diff` on this Path.** Use the digest and the Path diff to see what clearance already moved, including a fix elsewhere in the same file.
+3. **Grep** for the symptom or the expected post-fix shape. Search before ingesting the whole file.
+4. **Windowed Read.** Default locate is `Path` + `Line` (or a symbol via Grep). Default product Read is the finding line span plus about 40 lines, cap about 120. Nearby Lines on the same Path share one window covering the cluster. Widen around the finding or a relevant diff hunk when the first window is inconclusive.
+5. **Full-file Read last.** Use it for empty Line, pathless findings, inconclusive diff or Grep, or an unbounded cross-cutting change.
+
+Patch the needed span. Do not rewrite a whole product file with `Write`.
 
 ## Input
 
