@@ -1,7 +1,7 @@
 #Requires -Version 5.1
 Set-StrictMode -Version Latest
 
-$script:AdoCoreLibraryVersion = [version]'0.13.0'
+$script:AdoCoreLibraryVersion = [version]'0.14.0'
 
 # System / derived fields never copied by Clone-AdoCoreWorkItem.
 $script:AdoCoreCloneAlwaysSkipFieldRefNames = [System.Collections.Generic.HashSet[string]]::new(
@@ -1623,6 +1623,38 @@ function Get-AdoCorePullRequestThreads {
     } while ($continuationToken)
 
     return , ([object[]]$threads.ToArray())
+}
+
+function Get-AdoCorePullRequestThread {
+    <#
+    .SYNOPSIS
+      GET one Azure DevOps pull-request discussion thread by id.
+    .DESCRIPTION
+      Generic ADO REST helper. Returns the API thread object unchanged.
+      Does not list threads, reply, or set status. Callers own workflow policy.
+    #>
+    param(
+        [Parameter(Mandatory = $true)]
+        [ValidateRange(1, [int]::MaxValue)]
+        [int]$PullRequestId,
+
+        [Parameter(Mandatory = $true)]
+        [ValidateRange(1, [int]::MaxValue)]
+        [int]$ThreadId,
+
+        [string]$WorkspaceRoot = '',
+        [string]$Collection = '',
+        [string]$Project = '',
+        [string]$Repository = '',
+        [string]$ServerUrl = ''
+    )
+
+    $endpoints = Resolve-AdoCoreEndpoints -WorkspaceRoot $WorkspaceRoot -Collection $Collection `
+        -Project $Project -Repository $Repository -ServerUrl $ServerUrl
+    Assert-AdoCoreTrustedApiBase -ApiBase $endpoints.ApiBase
+
+    $uri = "$($endpoints.ApiBase)/pullRequests/$PullRequestId/threads/$ThreadId`?api-version=7.0"
+    return Invoke-RestMethod -Uri $uri -Method Get -UseDefaultCredentials
 }
 
 function Add-AdoCorePullRequestThreadComment {
