@@ -6,6 +6,9 @@ $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $adoCoreFunctions = @(
     'New-AdoCorePullRequestThread'
     'Get-AdoCorePullRequestThreads'
+    'Get-AdoCorePullRequest'
+    'Get-AdoCorePullRequestThread'
+    'Get-AdoCorePullRequestWebUrl'
     'Add-AdoCorePullRequestThreadComment'
     'Set-AdoCorePullRequestThreadStatus'
 )
@@ -68,7 +71,28 @@ function Get-AdoCorePullRequestThreads {
         [int]$PullRequestId, [string]$WorkspaceRoot = '', [string]$Collection = '',
         [string]$Project = '', [string]$Repository = '', [string]$ServerUrl = ''
     )
-    return @()
+    $threads = New-Object 'System.Collections.Generic.List[object]'
+    [void]$threads.Add([pscustomobject]@{ id = 11; status = 'active' })
+    [void]$threads.Add([pscustomobject]@{ id = 12; status = 'active' })
+    return , ([object[]]$threads.ToArray())
+}
+function Get-AdoCorePullRequest {
+    param(
+        [int]$PullRequestId, [string]$ApiBase
+    )
+    return [pscustomobject]@{ pullRequestId = $PullRequestId; title = 'stub' }
+}
+function Get-AdoCorePullRequestThread {
+    param(
+        [int]$PullRequestId, [int]$ThreadId, [string]$WorkspaceRoot = '',
+        [string]$Collection = '', [string]$Project = '', [string]$Repository = '',
+        [string]$ServerUrl = ''
+    )
+    return [pscustomobject]@{ id = $ThreadId; status = 'active'; comments = @() }
+}
+function Get-AdoCorePullRequestWebUrl {
+    param($Endpoints, [int]$PullRequestId)
+    return "https://tfs.sicon.co.uk/tfs/pullrequest/$PullRequestId"
 }
 function Add-AdoCorePullRequestThreadComment {
     param(
@@ -119,6 +143,9 @@ function Assert-AdoCoreTrustedApiBase {
         @'
 function New-AdoCorePullRequestThread { }
 function Get-AdoCorePullRequestThreads { }
+function Get-AdoCorePullRequest { }
+function Get-AdoCorePullRequestThread { }
+function Get-AdoCorePullRequestWebUrl { }
 function Add-AdoCorePullRequestThreadComment { }
 function Set-AdoCorePullRequestThreadStatus { }
 '@ | Set-Content -LiteralPath $pluginScript -Encoding UTF8
@@ -136,6 +163,11 @@ function Set-AdoCorePullRequestThreadStatus { }
     Assert-True $compatibleApi 'incompatible marketplace API falls back to the compatible user pack'
     if ($null -ne (Get-Command -Name Test-CodeAntAdoCoreExports -ErrorAction SilentlyContinue)) {
         Assert-True (Test-CodeAntAdoCoreExports) 'ado-core export check accepts the complete API'
+    }
+    if ($null -ne (Get-Command -Name Get-CodeAntPullRequestThreads -ErrorAction SilentlyContinue)) {
+        $listed = @(Get-CodeAntPullRequestThreads -PullRequestId 12)
+        Assert-Equal 2 $listed.Count 'wrapper enumerates the ado-core comma-returned thread array'
+        Assert-Equal 11 $listed[0].id 'wrapper first thread is a thread object, not a nested array'
     }
 
     $postScript = Join-Path $scriptDir 'Post-CodeAntPrThreadReply.ps1'
@@ -182,11 +214,23 @@ function Set-AdoCorePullRequestThreadStatus { }
         [void]$failures.Add('standalone reply delegates through the shared ado-core importer')
     }
 
-    foreach ($fileName in @('codeant-triage-lib.ps1', 'codeant-review-state.ps1', 'Post-CodeAntPrThreadReply.ps1')) {
+    foreach ($fileName in @('codeant-triage-lib.ps1', 'codeant-review-state.ps1', 'Post-CodeAntPrThreadReply.ps1', 'Fetch-CodeAntPrFindings.ps1')) {
         $raw = Get-Content -LiteralPath (Join-Path $scriptDir $fileName) -Raw
         Assert-True (-not ($raw -match '(?is)Invoke-(RestMethod|WebRequest).{0,300}-Method\s+(Post|Patch)')) `
             "$fileName contains no direct ADO POST/PATCH write"
+        Assert-True (-not ($raw -match 'Invoke-(RestMethod|WebRequest)')) `
+            "$fileName contains no direct ADO HTTP read or write"
     }
+
+    $fetchRaw = Get-Content -LiteralPath (Join-Path $scriptDir 'Fetch-CodeAntPrFindings.ps1') -Raw
+    Assert-True ($fetchRaw -match 'Get-AdoCorePullRequest\b') 'fetch reads the PR through ado-core'
+    Assert-True ($fetchRaw -match 'Get-AdoCorePullRequestThreads\b') 'fetch lists threads through ado-core'
+    Assert-True (-not ($fetchRaw -match '@\(\s*Get-AdoCorePullRequestThreads')) 'fetch does not nest the ado-core thread array with @()'
+    $libRaw = Get-Content -LiteralPath (Join-Path $scriptDir 'codeant-triage-lib.ps1') -Raw
+    Assert-True ($libRaw -match 'Get-AdoCorePullRequestThreads\b') 'thread list wrapper delegates to ado-core'
+    Assert-True (-not ($libRaw -match 'return\s+@\(\s*Get-AdoCorePullRequestThreads')) 'wrapper does not nest the ado-core thread array with @()'
+    $reviewRaw = Get-Content -LiteralPath (Join-Path $scriptDir 'codeant-review-state.ps1') -Raw
+    Assert-True ($reviewRaw -match 'Get-AdoCorePullRequestThread\b') 'get-one-thread delegates to ado-core'
 }
 finally {
     foreach ($name in $adoCoreFunctions) {
@@ -208,5 +252,5 @@ if ($failures.Count -gt 0) {
     exit 1
 }
 
-Write-Output 'OK: CodeAnt delegates ADO writes to ado-core'
+Write-Output 'OK: CodeAnt delegates ADO reads and writes to ado-core'
 exit 0

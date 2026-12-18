@@ -389,6 +389,15 @@ function Test-CodeAntAdoCoreExports {
         'Get-AdoCorePullRequestThreads' = @(
             'PullRequestId', 'WorkspaceRoot', 'Collection', 'Project', 'Repository', 'ServerUrl'
         )
+        'Get-AdoCorePullRequest' = @(
+            'PullRequestId', 'ApiBase'
+        )
+        'Get-AdoCorePullRequestThread' = @(
+            'PullRequestId', 'ThreadId', 'WorkspaceRoot', 'Collection', 'Project', 'Repository', 'ServerUrl'
+        )
+        'Get-AdoCorePullRequestWebUrl' = @(
+            'Endpoints', 'PullRequestId'
+        )
         'Add-AdoCorePullRequestThreadComment' = @(
             'PullRequestId', 'ThreadId', 'ParentCommentId', 'Content',
             'WorkspaceRoot', 'Collection', 'Project', 'Repository', 'ServerUrl'
@@ -464,6 +473,10 @@ function Resolve-CodeAntAdoCoreScriptPath {
 function Import-CodeAntAdoCore {
     param([string]$ProfileRoot = $env:USERPROFILE)
 
+    if (Test-CodeAntAdoCoreExports) {
+        return $true
+    }
+
     $candidates = @(Get-CodeAntAdoCoreScriptCandidates -ProfileRoot $ProfileRoot)
     foreach ($path in $candidates) {
         try {
@@ -521,19 +534,6 @@ function Set-CodeAntAdoThreadStatus {
         -WorkspaceRoot $WorkspaceRoot
 }
 
-function Get-CodeAntAdoContinuationToken {
-    param(
-        [Parameter(Mandatory = $true)]
-        $Response
-    )
-
-    $headerValue = $Response.Headers['x-ms-continuationtoken']
-    if (-not $headerValue) { return $null }
-    $token = if ($headerValue -is [System.Array]) { [string]$headerValue[0] } else { [string]$headerValue }
-    if ([string]::IsNullOrWhiteSpace($token)) { return $null }
-    return $token
-}
-
 function Get-CodeAntPullRequestThreads {
     param(
         [Parameter(Mandatory = $true)]
@@ -546,29 +546,12 @@ function Get-CodeAntPullRequestThreads {
         [string]$WorkspaceRoot = ''
     )
 
-    $endpoints = Resolve-AdoCodeAntTriageEndpoints -Collection $Collection -Project $Project `
-        -Repository $Repository -ServerUrl $ServerUrl -WorkspaceRoot $WorkspaceRoot
-    $baseUri = "$($endpoints.ApiBase)/pullRequests/$PullRequestId/threads?api-version=7.0"
-    $threads = New-Object 'System.Collections.Generic.List[object]'
-    $continuationToken = $null
-    do {
-        $uri = $baseUri
-        if ($continuationToken) {
-            $uri = "$uri&continuationToken=$([uri]::EscapeDataString($continuationToken))"
-        }
-
-        $response = Invoke-WebRequest -Uri $uri -Method Get -UseDefaultCredentials -UseBasicParsing
-        $payload = $response.Content | ConvertFrom-Json
-        if ($payload.PSObject.Properties.Name -contains 'value' -and $payload.value) {
-            foreach ($item in @($payload.value)) {
-                [void]$threads.Add($item)
-            }
-        }
-
-        $continuationToken = Get-CodeAntAdoContinuationToken -Response $response
-    } while ($continuationToken)
-
-    return @($threads.ToArray())
+    Import-CodeAntAdoCore | Out-Null
+    # Assign first: ado-core returns a comma-wrapped object[] so PowerShell does not unroll it.
+    $adoThreads = Get-AdoCorePullRequestThreads -PullRequestId $PullRequestId `
+        -WorkspaceRoot $WorkspaceRoot -Collection $Collection -Project $Project `
+        -Repository $Repository -ServerUrl $ServerUrl
+    return @($adoThreads)
 }
 
 function Test-IsCodeAntRetriggerThread {
