@@ -158,10 +158,10 @@ Import-PrClearanceBindForTest -Config ([pscustomobject]@{
 $script:capturedHandoff = $null
 Register-PrClearanceTool -ToolId 'codeant-triage' -Operations @{
     'New-SpecialistHandoff' = {
-        param($Path, $Issues, $PullRequestId, $WorkspaceRoot, $Guidance)
+        param($Path, $Issues, $PullRequestId, $WorkspaceRoot, $Guidance, $PriorContext)
         $script:capturedHandoff = [pscustomobject]@{
             Path = $Path; Issues = @($Issues); PullRequestId = $PullRequestId
-            WorkspaceRoot = $WorkspaceRoot; Guidance = $Guidance
+            WorkspaceRoot = $WorkspaceRoot; Guidance = $Guidance; PriorContext = $PriorContext
         }
         return [pscustomobject]@{
             ContractVersion = '1'
@@ -186,6 +186,14 @@ try {
     Assert-equal 'src/Foo.cs' $script:capturedHandoff.Path 'handoff Path forwarded'
     Assert-equal 2 @($script:capturedHandoff.Issues).Count 'handoff Issues forwarded'
     Assert-equal 'prefer helper' $script:capturedHandoff.Guidance 'handoff Guidance forwarded'
+    Assert-True ([string]::IsNullOrWhiteSpace([string]$script:capturedHandoff.PriorContext)) 'handoff without Register omits PriorContext'
+    $hintReg = New-PrClearanceActRegister -PullRequestId 42
+    $hintReg = Set-PrClearanceChangedPaths -Register $hintReg -ChangedPaths @('src/Foo.cs')
+    $hintReg.pathHunks = @([pscustomobject]@{ path = 'src/Foo.cs'; ranges = @([pscustomobject]@{ start = 4; end = 8 }) })
+    $hintReg.pathTipSha = 'abc123'
+    $null = New-PrClearanceSpecialistHandoff -Path 'src/Foo.cs' -Issues @($a, $c) -PullRequestId 42 -WorkspaceRoot $handoffRoot -Register $hintReg
+    Assert-True ($script:capturedHandoff.PriorContext -match '4-8') 'handoff Register builds PriorContext Read hints'
+    Assert-True ($script:capturedHandoff.PriorContext -match 'abc123') 'handoff PriorContext includes tip SHA'
     Assert-equal '1' $handoff.ContractVersion 'handoff ContractVersion'
     Assert-equal 2 @($handoff.IssueIds).Count 'handoff IssueIds'
     Assert-True ($handoff.Prompt -match 'prefer helper') 'handoff Prompt includes Guidance'

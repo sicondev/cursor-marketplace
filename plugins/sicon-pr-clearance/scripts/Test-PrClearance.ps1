@@ -767,6 +767,133 @@ try {
         Remove-Item -LiteralPath $driftRepo -Recurse -Force -ErrorAction SilentlyContinue
     }
 
+    # PR-path Read hints stay off joinedHunks and do not shrink whole-file PR scope.
+    $hintReg = Read-PrClearanceActRegister -RepoRoot $regRoot -PullRequestId 47
+    $hintReg = Set-PrClearanceChangedPaths -Register $hintReg -ChangedPaths $prPaths
+    $hintReg = Set-PrClearanceFindingPathSnapshot -Register $hintReg -Findings $firstBatch -ChangedPaths $prPaths
+    $hintReg = Add-PrClearanceActRegisterJoin -Register $hintReg -Paths @('contrib/foo.ps1', 'legacy/Helper.cs') -Sha 'hint1' -Hunks @(
+        [pscustomobject]@{
+            path   = 'contrib/foo.ps1'
+            ranges = @([pscustomobject]@{ start = 10; end = 18 })
+        }
+        [pscustomobject]@{
+            path   = 'legacy/Helper.cs'
+            ranges = @([pscustomobject]@{ start = 20; end = 35 })
+        }
+    )
+    Assert-True (-not (@($hintReg.joinedHunks | ForEach-Object { Get-PrClearanceNormalizedPath -Path $_.path }) -contains (Get-PrClearanceNormalizedPath -Path 'contrib/foo.ps1'))) 'Join still drops PR-path hunks from living land'
+    $hintReg = Add-PrClearanceActRegisterPathHints -Register $hintReg -Sha 'hint1' -Hunks @(
+        [pscustomobject]@{
+            path   = 'contrib/foo.ps1'
+            ranges = @([pscustomobject]@{ start = 10; end = 18 })
+        }
+        [pscustomobject]@{
+            path   = 'legacy/Helper.cs'
+            ranges = @([pscustomobject]@{ start = 20; end = 35 })
+        }
+    )
+    Assert-Equal 'hint1' $hintReg.pathTipSha 'pathTipSha tracks the hint tip'
+    $fooHints = @(Get-PrClearanceRegisterPathHintRanges -Register $hintReg -Path 'contrib/foo.ps1')
+    Assert-Equal 1 $fooHints.Count 'PR path stores one Read-hint range'
+    Assert-Equal 10 $fooHints[0].start 'PR path Read hint start'
+    Assert-Equal 18 $fooHints[0].end 'PR path Read hint end'
+    Assert-Equal 0 @(Get-PrClearanceRegisterPathHintRanges -Register $hintReg -Path 'legacy/Helper.cs').Count 'helper land is not copied into pathHunks'
+    $fooFarHint = [pscustomobject]@{
+        Id = 'foo-far'; Number = 60; Path = 'contrib/foo.ps1'; Line = '400'
+        Comment = '**Suggestion:** far from last clearance hunk'
+    }
+    Assert-Equal $null (Get-PrClearancePolicyOverride -Register $hintReg -Finding $fooFarHint -ChangedPaths $prPaths) 'PR finding outside last Read hints stays in whole-file scope'
+    $priorFoo = Get-PrClearanceSpecialistPriorContext -Register $hintReg -Path 'contrib/foo.ps1'
+    Assert-True ($priorFoo -match 'ClearanceAmended: true') 'amended PR Path PriorContext says amended'
+    Assert-True ($priorFoo -match '10-18') 'amended PR Path PriorContext names Read-hint ranges'
+    Assert-True ($priorFoo -match '(?i)do not shrink edit scope') 'PR Path PriorContext keeps whole-file scope'
+    Assert-True ($priorFoo -match 'Full-file Read is last') 'PR Path PriorContext keeps full-file Read as last resort'
+    $priorFresh = Get-PrClearanceSpecialistPriorContext -Register $hintReg -Path 'contrib/bar.ps1'
+    Assert-True ($priorFresh -match 'ClearanceAmended: false') 'unamended PR Path PriorContext is first visit'
+    Assert-True ($priorFresh -match 'ReadHintRanges: none') 'unamended PR Path has no Read hints'
+    $priorHelper = Get-PrClearanceSpecialistPriorContext -Register $hintReg -Path 'legacy/Helper.cs'
+    Assert-True ($priorHelper -match '20-35') 'joined helper PriorContext cites living tip land'
+    Assert-True ($priorHelper -match '(?i)living tip land') 'joined helper PriorContext keeps helper-scope wording'
+    Save-PrClearanceActRegister -RepoRoot $regRoot -Register $hintReg
+    $hintReload = Read-PrClearanceActRegister -RepoRoot $regRoot -PullRequestId 47
+    Assert-Equal 'hint1' $hintReload.pathTipSha 'pathTipSha round-trips'
+    Assert-Equal 1 @(Get-PrClearanceRegisterPathHintRanges -Register $hintReload -Path 'contrib/foo.ps1').Count 'pathHunks round-trip'
+
+    # Empty pathHunks must survive Windows PowerShell ConvertTo-Json and a {} reload.
+    $emptyHintRoot = Join-Path ([IO.Path]::GetTempPath()) ('pr-clearance-empty-hints-' + [guid]::NewGuid().ToString('n'))
+    New-Item -ItemType Directory -Force -Path $emptyHintRoot | Out-Null
+    try {
+        $emptyHintReg = New-PrClearanceActRegister -PullRequestId 49
+        $emptyHintReg = Set-PrClearanceChangedPaths -Register $emptyHintReg -ChangedPaths @('contrib/foo.ps1')
+        Save-PrClearanceActRegister -RepoRoot $emptyHintRoot -Register $emptyHintReg
+        $emptyHintPath = Get-PrClearanceActRegisterPath -RepoRoot $emptyHintRoot -PullRequestId 49
+        $emptyHintJson = Get-Content -LiteralPath $emptyHintPath -Raw -Encoding UTF8
+        Assert-True ($emptyHintJson -match '(?s)"pathHunks"\s*:\s*\[\s*\]') 'empty pathHunks save as a JSON array'
+        $emptyHintReload = Read-PrClearanceActRegister -RepoRoot $emptyHintRoot -PullRequestId 49
+        Assert-Equal 0 @(ConvertTo-PrClearanceHunkStore -Value $emptyHintReload.pathHunks).Count 'empty pathHunks reload as no hunks'
+        $emptyPrior = Get-PrClearanceSpecialistPriorContext -Register $emptyHintReload -Path 'contrib/foo.ps1'
+        Assert-True ($emptyPrior -match 'ClearanceAmended: false') 'first-visit PriorContext survives empty pathHunks reload'
+        Assert-True ($emptyPrior -match 'ReadHintRanges: none') 'first-visit PriorContext has no Read hints after empty reload'
+        Assert-Equal 0 @(Get-PrClearanceRegisterPathHintRanges -Register $emptyHintReload -Path 'contrib/foo.ps1').Count 'empty pathHunks hint lookup does not throw'
+        $emptyHintReload = Add-PrClearanceActRegisterPathHints -Register $emptyHintReload -Sha 'empty1' -Hunks @() -RepoRoot $emptyHintRoot
+        Assert-Equal 0 @(ConvertTo-PrClearanceHunkStore -Value $emptyHintReload.pathHunks).Count 'PathHints accepts a reloaded empty pathHunks store'
+
+        $legacyEmptyJson = $emptyHintJson -replace '(?s)"pathHunks"\s*:\s*\[\s*\]', '"pathHunks": {}'
+        Set-Content -LiteralPath $emptyHintPath -Value $legacyEmptyJson -Encoding UTF8
+        $legacyEmptyReload = Read-PrClearanceActRegister -RepoRoot $emptyHintRoot -PullRequestId 49
+        Assert-Equal 0 @(ConvertTo-PrClearanceHunkStore -Value $legacyEmptyReload.pathHunks).Count 'legacy {} pathHunks reload as no hunks'
+        $legacyPrior = Get-PrClearanceSpecialistPriorContext -Register $legacyEmptyReload -Path 'contrib/foo.ps1'
+        Assert-True ($legacyPrior -match 'ReadHintRanges: none') 'legacy {} pathHunks still builds first-visit PriorContext'
+    }
+    finally {
+        Remove-Item -LiteralPath $emptyHintRoot -Recurse -Force -ErrorAction SilentlyContinue
+    }
+
+    $hintDriftRepo = Join-Path ([IO.Path]::GetTempPath()) ('pr-clearance-hint-drift-' + [guid]::NewGuid().ToString('n'))
+    New-Item -ItemType Directory -Force -Path $hintDriftRepo | Out-Null
+    $hintCfg = Join-Path $hintDriftRepo 'empty.gitconfig'
+    New-Item -ItemType File -Force -Path $hintCfg | Out-Null
+    $prevHintGlobal = $env:GIT_CONFIG_GLOBAL
+    $prevHintNosys = $env:GIT_CONFIG_NOSYSTEM
+    try {
+        $env:GIT_CONFIG_GLOBAL = $hintCfg
+        $env:GIT_CONFIG_NOSYSTEM = '1'
+        & git -C $hintDriftRepo init | Out-Null
+        & git -C $hintDriftRepo symbolic-ref HEAD refs/heads/main
+        & git -C $hintDriftRepo config user.email 'pr-clearance-hint@example.com'
+        & git -C $hintDriftRepo config user.name 'pr-clearance-hint'
+        & git -C $hintDriftRepo config commit.gpgsign false
+        $fooPath = Join-Path $hintDriftRepo 'contrib\foo.ps1'
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $fooPath) | Out-Null
+        $seedFoo = 1..40 | ForEach-Object { "line$_" }
+        [IO.File]::WriteAllLines($fooPath, [string[]]$seedFoo)
+        New-GitCoreCommit -RepoRoot $hintDriftRepo -Message 'hint: seed' -Path @('contrib/foo.ps1')
+        $editedFoo = @($seedFoo)
+        for ($i = 9; $i -le 17; $i++) { $editedFoo[$i] = "changed$($i + 1)" }
+        [IO.File]::WriteAllLines($fooPath, [string[]]$editedFoo)
+        New-GitCoreCommit -RepoRoot $hintDriftRepo -Message 'hint: first act' -Path @('contrib/foo.ps1')
+        $hintShaA = Get-GitCoreHeadSha -RepoRoot $hintDriftRepo
+        $hintHunksA = @(Get-GitCoreDiffHunks -RepoRoot $hintDriftRepo -Range 'HEAD~1...HEAD')
+        $hintDriftReg = New-PrClearanceActRegister -PullRequestId 48
+        $hintDriftReg = Set-PrClearanceChangedPaths -Register $hintDriftReg -ChangedPaths @('contrib/foo.ps1')
+        $hintDriftReg = Add-PrClearanceActRegisterPathHints -Register $hintDriftReg -RepoRoot $hintDriftRepo -Sha $hintShaA -Hunks $hintHunksA
+        $prependFoo = 1..20 | ForEach-Object { "pad$_" }
+        [IO.File]::WriteAllLines($fooPath, [string[]]($prependFoo + $editedFoo))
+        New-GitCoreCommit -RepoRoot $hintDriftRepo -Message 'hint: prepend' -Path @('contrib/foo.ps1')
+        $hintShaB = Get-GitCoreHeadSha -RepoRoot $hintDriftRepo
+        $hintHunksB = @(Get-GitCoreDiffHunks -RepoRoot $hintDriftRepo -Range 'HEAD~1...HEAD')
+        $hintDriftReg = Add-PrClearanceActRegisterPathHints -Register $hintDriftReg -RepoRoot $hintDriftRepo -Sha $hintShaB -Hunks $hintHunksB
+        Assert-Equal $hintShaB $hintDriftReg.pathTipSha 'pathTipSha advances on second Act'
+        $movedHints = @(Get-PrClearanceRegisterPathHintRanges -Register $hintDriftReg -Path 'contrib/foo.ps1')
+        Assert-True (@($movedHints | Where-Object { [int]$_.start -ge 30 }).Count -ge 1) 'path Read hints remap after prepend'
+        Assert-True (@($movedHints | Where-Object { [int]$_.start -eq 10 -and [int]$_.end -eq 18 }).Count -eq 0) 'stale pre-drift hint coordinates are gone'
+    }
+    finally {
+        if ($null -ne $prevHintGlobal) { $env:GIT_CONFIG_GLOBAL = $prevHintGlobal } else { Remove-Item Env:GIT_CONFIG_GLOBAL -ErrorAction SilentlyContinue }
+        if ($null -ne $prevHintNosys) { $env:GIT_CONFIG_NOSYSTEM = $prevHintNosys } else { Remove-Item Env:GIT_CONFIG_NOSYSTEM -ErrorAction SilentlyContinue }
+        Remove-Item -LiteralPath $hintDriftRepo -Recurse -Force -ErrorAction SilentlyContinue
+    }
+
     $snapAgain = Set-PrClearanceFindingPathSnapshot -Register $snap -Findings @($laterNewFile) -ChangedPaths @($prPaths + 'contrib/pr-clearance-lib.ps1')
     Assert-True (-not (@($snapAgain.clearancePaths) -contains (Get-PrClearanceNormalizedPath -Path 'contrib/pr-clearance-lib.ps1'))) 'out-of-PR findings do not grow clearancePaths after freeze'
 
@@ -820,6 +947,8 @@ try {
             Assert-True ($commandText.Contains($marker)) "interim explain includes $marker"
         }
         Assert-True ($commandText -match '(?i)never show only the question card') 'human bounce always includes finding details'
+        Assert-True ($commandText.Contains('explain.context')) 'Human Context prefers explain.context'
+        Assert-True ($commandText -match 'cap ~120') 'Human Context uses a windowed Read by default'
         Assert-True ($commandText -match '(?i)product choice alone') 'command does not bounce merely for product flavour'
         Assert-True ($commandText -match '(?i)justification') 'fixed public replies preserve specialist reasoning'
         Assert-True ($commandText.Contains('pr-clearance-policy.md')) 'command names pr-clearance-policy.md'
@@ -838,6 +967,8 @@ try {
         Assert-True ($commandText.Contains('one specialist')) 'command states one specialist per Act'
         Assert-True ($commandText -match 'report\.paths') 'command resume keeps a required helper in report.paths'
         Assert-True ($commandText -match 'earlier Act edits') 'command resume tells the specialist to read earlier Act edits'
+        Assert-True ($commandText.Contains('Add-PrClearanceActRegisterPathHints')) 'command records PR-path Read hints after commit'
+        Assert-True ($commandText.Contains('-Register $reg')) 'command passes the Act register into specialist handoff'
         Assert-True ($commandText -match '(?i)serial') 'command states serial Path'
         Assert-True ($commandText -match '(?i)dispose') 'command states dispose at Act end'
         Assert-True ($commandText -match '(?i)Orient') 'command names Orient for mid-clearance Q&A'
