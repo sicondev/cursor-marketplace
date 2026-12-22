@@ -10,16 +10,16 @@ description: >-
   Approvals timesheet entry screenshots: optional thin Read of timesheet surface cues.
   Use for /DLB or, after a brief in-thread, bare implement / Orient / evidence
   drops / fullmonty. Implement always seeds from the thin brief written this
-  invoke — never reuse a prior-run brief file. Typesetter required at implement
-  entry; tip-close = silent format+lint + hard static floor then Prove.
+  invoke — never reuse a prior-run brief file. Tip-close = matched repo-toolkit
+  `check` rows (e.g. typesetter format/lint when declared) + hard static floor then Prove.
   fullmonty = implement + autoland ship (no message gate) + pr-clearance. Prove:
   new tests only when Fix-in is 270.
 disable-model-invocation: true
-version: 0.6.4
+version: 0.6.6
 source: plugin
 ---
 
-<!-- contrib-managed: devops-leading-brief@0.6.4 — source: ai-devtools/contrib/devops-leading-brief/ — prefer PR there; local edits may be overwritten on sync -->
+<!-- contrib-managed: devops-leading-brief@0.6.6 — source: ai-devtools/contrib/devops-leading-brief/ — prefer PR there; local edits may be overwritten on sync -->
 
 
 # Devops Leading Brief (DLB)
@@ -78,7 +78,7 @@ One token meaning **implement + ship autoland + `/pr-clearance`** — not a rena
 | After brief in-thread: bare `fullmonty` | Same as implement go-ahead **plus** ship autoland. |
 | `/DLB <id> implement fullmonty` | Same as `/DLB <id> fullmonty`. |
 
-**Stops only on obvious blockers** (dirty unrelated WIP, missing secrets, unresolved product decision, **typesetter Dual Resolve miss**, tip-close / static-floor / prove red that cannot be fixed in splash, medium+ security fail-closed, Halo browser tools missing / user declined when required). **Do not** stop for Enrich / refinement shopping, optional-hardening / broaden offers, “Ship this tip?”, Ship message gate / `go`, or per-run NO-GATE nags.
+**Stops only on obvious blockers** (dirty unrelated WIP, missing secrets, unresolved product decision, required toolkit `check` runner missing, tip-close / static-floor / prove red that cannot be fixed in splash, medium+ security fail-closed, Halo browser tools missing / user declined when required). **Do not** stop for Enrich / refinement shopping, optional-hardening / broaden offers, “Ship this tip?”, Ship message gate / `go`, or per-run NO-GATE nags.
 
 **Product decisions early (fullmonty):** After Read of the this-invoke thin brief (and Org pack load), **before the first code edit**, surface any unresolved product decisions that would block a correct tip (ambiguous AC, missing Fix-in/behaviour choice, conflicting card evidence). Ask those **immediately** — do **not** defer them until mid-implement, after coding, or after the security scan. If none are visible from the brief, proceed; if one appears later, stop at discovery (still a blocker) but prefer catching them at entry.
 
@@ -120,9 +120,9 @@ Ship = (usually) **Ship message gate** → commit → push → ADO PR → CodeAn
 Do this before any other work, including reading card data or asking for the card id.
 
 1. **Resolve:** check `%USERPROFILE%\.cursor\packs\context-ledger\scripts\Invoke-ContextLedgerEntry.ps1` exists. If it does not, Ledger is not installed: skip the Ledger section for this invoke silently: no chat line, no warning, no retry, no change to DLB's result.
-2. **Start:** run `Invoke-ContextLedgerEntry.ps1 -Entry run_start -SkillId dlb -SkillVersion <version from this file's frontmatter> -VersionSource <source from frontmatter>`, plus `-WorkItemId <id>` when the invoke already carries the id. Take the version and source from this file's frontmatter. Do **not** pipe this call to `Out-Null` or otherwise discard its output: on success it prints the run id, which Ledger needs to link the chat. Run it **alone in its own Shell call** (not combined with `Test-Path` or any other command) and **exactly once per invoke**. Never retry it, even when no run id is visible in the output: Ledger links passively, and a second `run_start` replaces the first and splits the run.
-3. **Report:** on success, put one chat line before other output: `Ledger run <run_id> started`. On failure, follow the Ledger section's rules (retry once, then one chat line with the code).
-4. **Card id later:** if the id was not on the invoke (bare `/DLB`), run `-Entry run_context -WorkItemId <id>` as soon as the operator gives it, before any other step.
+2. **Start:** run `Invoke-ContextLedgerEntry.ps1 -Entry run_start -SkillId dlb -SkillVersion <version from this file's frontmatter> -VersionSource <source from frontmatter>`, plus `-WorkItemId '<id>'` when the invoke already carries a digits-only id (`^[1-9][0-9]{0,9}$`). Take the version and source from this file's frontmatter. Do **not** pipe this call to `Out-Null` or otherwise discard its output: on success it prints the run id, which Ledger needs to link the chat. **Keep that run id for the rest of the invoke** — every later Ledger entry (`run_context`, `run_end`, `run_abandoned`) must pass the same `-RunId`. Run it **alone in its own Shell call** (not combined with `Test-Path` or any other command) and **exactly once per invoke**. Never retry it, even when no run id is visible in the output: Ledger links passively, and a second `run_start` replaces the first and splits the run.
+3. **Report:** on success, put one chat line before other output: `Ledger run <run_id> started`. On failure, post one short line with the rejection code and **do not retry** `run_start` (see Ledger section).
+4. **Card id later:** if the id was not on the invoke (bare `/DLB`), run `-Entry run_context -RunId '<run_id from run_start>' -WorkItemId '<id>'` as soon as the operator gives it, before any other step. Pass only a digits-only ADO id from the operator (`^[1-9][0-9]{0,9}$`), quoted.
 
 The full entry rules are in **Ledger entries (optional)** below.
 
@@ -471,11 +471,10 @@ After the chat report (unless already-fixed early-exit):
 
 1. **Read** the trimmed implementer brief file written this invoke (cold path: purge → write first). Do **not** require a re-slash. Do **not** seed from a pre-existing on-disk brief.
 2. **Org pack load** for each write root (resolve packs → **glob ∩ brief Paths** → stamp thin brief → **Read** only the selected set) **before** first code edit.
-3. **Repo toolkit resolve** for each write root (Read `.cursor/agent-implementation-toolkit.json` when present → **when.globs ∩ brief Paths** → stamp thin brief → engage **`read`** now; **`task` spawn only when profile-allowlisted** after product decisions/branch) — see **Repo toolkit load** below. Missing/empty/whitespace file → built-ins only.
-4. **Typesetter Dual Resolve** (required) — fail closed if missing before first code edit; cache `$typesetter` for tip-close.
-5. Hand **that file path** (+ Org packs list + selected toolkit ids) into the selected approach as **sole card-truth and initial seed** (inline: Read file then code; Superpowers when pinned: point plan/execute at the file — never the fat chat report, never a prior-run brief).
-6. Apply **Implement policy** for the whole run regardless of path.
-7. When the fix is done: **Tip close** (silent format → lint → hard static floor) → **Prove** → then apply **Ship flag**.
+3. **Repo toolkit resolve** for each write root (Read `.cursor/agent-implementation-toolkit.json` when present → **when.globs ∩ brief Paths** → stamp thin brief → engage **`read`** now; **`task` spawn only when profile-allowlisted** after product decisions/branch; **`check` rows** run at Tip close) — see **Repo toolkit load** below. Missing/empty/whitespace file → built-ins only.
+4. Hand **that file path** (+ Org packs list + selected toolkit ids) into the selected approach as **sole card-truth and initial seed** (inline: Read file then code; Superpowers when pinned: point plan/execute at the file — never the fat chat report, never a prior-run brief).
+5. Apply **Implement policy** for the whole run regardless of path.
+6. When the fix is done: **Tip close** (matched toolkit `check` rows → hard static floor) → **Prove** → then apply **Ship flag**.
 
 ## Implement mode
 
@@ -492,14 +491,13 @@ Unless already-fixed early-exit. If a Halo case exists and API failed, **navigat
 3. Set Mode → implement in the file if needed; **do not** regenerate or paste the fat chat findings into the coding turn.
 4. Resolve **Implement path** (inline unless user pinned Superpowers — see above).
 5. **Org pack load** — see below. Resolve packs for each write root; select loaders by **glob ∩ Paths**; stamp/refresh the thin-brief **Org packs** row; **Read** only that set **before** the first code edit. Hand the same selected list to Superpowers/planners with the thin file **only when that path is pinned**.
-6. **Repo toolkit resolve + `read`** — see below. Read `{writeRoot}/.cursor/agent-implementation-toolkit.json` when present; select entries by **when.globs ∩ Paths**; stamp thin-brief **Toolkit** row; engage **`read`** rows now. Do **not** spawn `task` rows yet. Missing, empty, or whitespace-only catalog → `Toolkit: none` and continue (built-ins only).
-7. **Typesetter resolve (required — before first code edit):** **Dual Resolve** `sicon-typesetter` → `scripts/` (plugin direct → newest `plugins/marketplaces|cache` bounded → packs dogfood only if no plugin; never prefer pack). Require `Get-TypesetterContext.ps1`, `Invoke-TypesetterFormatReady.ps1`, and `Invoke-TypesetterLintReady.ps1` on that scripts root. Cache `$typesetter` for tip-close. **Miss → stop before coding** — tell the operator to install Team Marketplace **Sicon Typesetter** (`sicon-typesetter`) or pack dogfood `Install-UserPack -Pack typesetter`. Do **not** soft-skip (unlike pr-clearance). Do **not** run silent format/lint yet — clean tree is a no-op; tip-close owns prep after the tip has dirty files.
-8. **fullmonty — product decisions first:** from the thin brief (+ just-Read org + toolkit **read** context), list unresolved product decisions that block a correct tip. If any → **ask now and wait**; do not start coding, branching for the tip beyond a clean baseline name, spawn toolkit **task** agents, or security/harden work until answered. Ordinary implement may still ask mid-run; fullmonty prefers this entry gate.
-9. **Create working branch(es)** on write roots from clean baseline when needed. Name from ADO work-item type: `bug/{id}-short-slug` for Bug; `feature/{id}-short-slug` for User Story / Feature; otherwise `chore/{id}-short-slug` (or the type’s usual prefix).
-10. **Repo toolkit `task` spawn** — for selected `engage: task` rows that pass the **profile allowlist** + on-disk agent gates, spawn Cursor Task **after** steps 8–9 (see **Repo toolkit load**). Missing allowlist → skip all `task` spawns (`read` already done).
-11. Run the selected path with the **implementer brief file** as the **initial seed and only card-truth** (toolkit/org Reads already applied; allowlisted Tasks may be in flight). DLB does not invent a plan dialect; it only supplies card truth + constitution.
-12. Obey **Implement policy** below for the whole run.
-13. When the fix is done: run **Tip close (silent prep + static floor)** then **Prove** (see below). Only after tip-close + Prove are green, apply **Ship flag**: default **offer only**; run **Ship chain** only if ship intent is on. On **fullmonty**, skip offer + message gate and autoland the chain (including `/pr-clearance`).
+6. **Repo toolkit resolve + `read`** — see below. Read `{writeRoot}/.cursor/agent-implementation-toolkit.json` when present; select entries by **when.globs ∩ Paths**; stamp thin-brief **Toolkit** row; engage **`read`** rows now. Do **not** spawn `task` rows yet; defer `check` rows to Tip close. Missing, empty, or whitespace-only catalog → `Toolkit: none` and continue (built-ins only).
+7. **fullmonty — product decisions first:** from the thin brief (+ just-Read org + toolkit **read** context), list unresolved product decisions that block a correct tip. If any → **ask now and wait**; do not start coding, branching for the tip beyond a clean baseline name, spawn toolkit **task** agents, or security/harden work until answered. Ordinary implement may still ask mid-run; fullmonty prefers this entry gate.
+8. **Create working branch(es)** on write roots from clean baseline when needed. Name from ADO work-item type: `bug/{id}-short-slug` for Bug; `feature/{id}-short-slug` for User Story / Feature; otherwise `chore/{id}-short-slug` (or the type’s usual prefix).
+9. **Repo toolkit `task` spawn** — for selected `engage: task` rows that pass the **profile allowlist** + on-disk agent gates, spawn Cursor Task **after** steps 7–8 (see **Repo toolkit load**). Missing allowlist → skip all `task` spawns (`read` already done).
+10. Run the selected path with the **implementer brief file** as the **initial seed and only card-truth** (toolkit/org Reads already applied; allowlisted Tasks may be in flight). DLB does not invent a plan dialect; it only supplies card truth + constitution.
+11. Obey **Implement policy** below for the whole run.
+12. When the fix is done: run **Tip close (toolkit checks + static floor)** then **Prove** (see below). Only after tip-close + Prove are green, apply **Ship flag**: default **offer only**; run **Ship chain** only if ship intent is on. On **fullmonty**, skip offer + message gate and autoland the chain (including `/pr-clearance`).
 
 ### Implement policy (constitution)
 
@@ -514,12 +512,11 @@ Apply for the whole implement run (any path). **Order is load-bearing: Reuse →
   - **Feature** — Full tip/AC + YAGNI (no speculative extras) + **org packs / agent-implementation-toolkit** as the how-to-code gate. Not a stealth refactor programme.
 - **Splash** — prefer contain; name write roots; do not expand into extra repos/modules without an explicit user Join. Adding a **focused unit test** for an **existing** unit-testable type next to the repo’s existing test project/layout is **in splash** when Prove requires it **and** Fix-in is **270** (not a Join). Inventing a class, struct, interface, or file **only** to host a test is **out of splash** and forbidden (see Prove). On non-270 Fix-in, new test files are **out of splash**.
 - **Org packs** — see **Org pack load** below. Soft conventions (T3) only bind when selected via **loader glob ∩ brief Paths** and Read; do not treat pack install as ambient context.
-- **Repo toolkit** — see **Repo toolkit load** below. Skills (`engage: read`) bind from the write-root catalog alone; Task spawn also requires the operator profile allowlist. DLB stays product-blind — never hardcode product agent names in this skill.
-- **Typesetter** — required at Implement entry (step 7). Dual Resolve must succeed before first code edit; fail closed if missing. Tip-close calls typesetter **scripts** silently — never `/format-ready` / `/lint-ready` (ask-first slash UX is human-only).
-- **Tip close** — see **Tip close (silent prep + static floor)** below. After product code is done and before ship: silent format → silent lint → hard static floor → **Prove**. Engine none / NO-GATE → pass without chat nag. Amend after tip-close started → re-enter from silent format (not Prove-only).
+- **Repo toolkit** — see **Repo toolkit load** below. Skills (`engage: read`) and allowlisted built-in checks (`engage: check`, e.g. `typesetter:format`, `typesetter:lint`) bind from the write-root catalog alone; Task spawn also requires the operator profile allowlist. DLB stays product-blind — never hardcode product agent names or repo-specific lint/format runners in this skill.
+- **Tip close** — see **Tip close (toolkit checks + static floor)** below. After product code is done and before Prove / ship: run matched repo-toolkit `phase: "tip-close"` checks (in catalog order) → hard static floor → **Prove**. Engine none / NO-GATE or no matched checks → pass without chat nag. Amend after tip-close started → re-enter from step 1 (toolkit tip-close checks, not Prove-only).
 - **Prove** — see **Prove (inline-first)** below. Runs **after** tip-close static floor. Fail closed on red. Gate **new** test files on Fix-in **270** (see Prove). On non-270, do not invent tests to “satisfy Prove.” Do not invent a type **or** a thin wrapper method so a unit test has something to name.
 - **Security** — before claiming done, run a security review on the branch diff (Cursor Task `security-review` when available; else one focused in-thread pass). Medium+ findings: fail closed (fix or stop). **Optional hardening** (defense-in-depth / out-of-tip-scope notes from the scan): see **Optional hardening offer** below — never auto-apply. On **fullmonty**, **disregard** optional hardening entirely (no offer, no apply).
-- Ask only on **real blockers** (missing secrets, unresolved product decisions, typesetter missing, verify cannot run). On **fullmonty**, raise **product decisions as early as possible** (prefer entry after thin-brief Read — see Implement mode step 8); do not save them for post-tip or post-scan.
+- Ask only on **real blockers** (missing secrets, unresolved product decisions, required toolkit check missing, verify cannot run). On **fullmonty**, raise **product decisions as early as possible** (prefer entry after thin-brief Read — see Implement mode step 7); do not save them for post-tip or post-scan.
 
 #### Reuse → Minimal → YAGNI (paired)
 
@@ -542,14 +539,15 @@ Org packs are **T3 conventions** installed into the write root (`devtools/org/**
 **Per write root — resolve pack set (lock wins):**
 
 1. **Read** `{writeRoot}/tooling.lock.json` when present. Take `packs` keys that start with `org-` (ignore contribs). Expand known `requires`: if `org-hub` is present, treat **`org-react` as required** for load duties even when omitted from the lock map.
-2. **Filesystem evidence** when lock is missing or thin: if `{writeRoot}/devtools/org/hub/` exists → include `org-hub` (+ `org-react` when `devtools/org/react/` exists **or** hub is present). If `devtools/org/csharp/` exists → include `org-csharp`. If `devtools/org/react/` exists without hub → include `org-react`.
+2. **Filesystem evidence** when lock is missing or thin (only when backed by the installed pack manifest — bare directory presence alone is not provenance): if `{writeRoot}/devtools/org/hub/` exists → include `org-hub` (+ `org-react` when `devtools/org/react/` exists **or** hub is present). If `devtools/org/csharp/` exists → include `org-csharp`. If `devtools/org/react/` exists without hub → include `org-react`. If `devtools/org/approvals/` exists → include `org-approvals`.
 3. **Soft expect hints** (do **not** auto-install; do **not** fail the tip solely for absence):
    | Write-root signal | Soft expect |
    |-------------------|-------------|
    | Hub product (`react-sicon-hub`, or `devtools/org/hub` / Hub Si* surface) | `org-hub` (+ `org-react`) |
    | Platform / Web API C# (`Sicon.WebApi.Platform`, or `devtools/org/csharp`) | `org-csharp` |
-   | Other .NET (e.g. Approvals WAP) | `org-csharp` **only if** lock or `devtools/org/csharp` says so; otherwise `none` — product `.cursor/rules` still apply |
-4. **Union** lock + filesystem. If no product org pack → stamp `Org packs: none` and skip the Read set (product-native rules still apply).
+   | Approvals WAP (`approvals` clone, `Sicon.Web.WAP*`, or `devtools/org/approvals`) | `org-approvals` when lock or installed pack manifest with `devtools/org/approvals` is present; otherwise `none` — product `.cursor/rules` still apply |
+   | Other .NET without a product pack dest | `none` — product `.cursor/rules` still apply |
+4. **Union** lock + filesystem. `org-baseline` alone is the shared floor, not a product org pack. If no product org pack → stamp `Org packs: none` and skip the Read set (product-native rules still apply).
 
 **In-scope paths (from the thin brief):**
 
@@ -560,8 +558,8 @@ Org packs are **T3 conventions** installed into the write root (`devtools/org/**
 
 **Select loaders = glob ∩ in-scope (primary selector):**
 
-1. Candidate loaders = `{writeRoot}/.cursor/rules/*.mdc` whose body/frontmatter marks **org-managed** for a pack in the resolved set (`org-hub`, `org-react`, `org-csharp`). Prefer the installed copies under the write root (not ai-devtools sources).
-2. **Exclude** from candidates (not product-coding conventions for the tip): `*-managed-triggers.mdc`, pinch / org-baseline tooling triggers, ado-pr triggers.
+1. Candidate loaders = `{writeRoot}/.cursor/rules/*.mdc` tied to `{writeRoot}/tooling.lock.json` (or the installed pack manifest) for a product pack in the resolved set (`org-hub`, `org-react`, `org-csharp`, `org-approvals`; not `org-baseline`) — do **not** treat a loader's self-asserted org-managed mark or bare directory presence alone as provenance. Before reading any candidate loader or referenced `devtools/org/…` content file, resolve to a canonical path, require containment under `{writeRoot}` (`.cursor/rules/` or `devtools/org/`), and reject symlinks, junctions, or other reparse points. Prefer the installed copies under the write root (not ai-devtools sources).
+2. **Exclude** from candidates (not product-coding conventions for the tip): `*-managed-triggers.mdc`, pinch / org-baseline tooling triggers.
 3. For each candidate, parse YAML frontmatter `globs` (comma-separated and/or multiline `|` lists; strip quotes).
 4. **Include** a loader in the Read set iff **any** in-scope path matches **any** of its globs (same semantics as Cursor globs: `**`, `*`, `{a,b}` where present). Matching is against write-root-relative paths.
 5. **No-glob loaders** (e.g. hub `project-overview`, `architecture`, `typescript`, `comments`, `refactoring` with no `globs:`) are **not** auto-included by topic guess. Cap:
@@ -569,7 +567,7 @@ Org packs are **T3 conventions** installed into the write root (`devtools/org/**
    - If **org-csharp** is in set and any in-scope path matches `**/*.cs` (or the csharp platform loader’s glob matched) → Read `devtools/org/csharp/platform-docs.md` (or follow `org-csharp-platform.mdc`).
    - Do **not** bulk-Read every no-glob hub rule.
 6. When a selected loader’s body says “read `devtools/org/…`”, **Read that content file** (the loader is a pointer — content is the duty). Follow chained pointers only when the loader text requires them for this splash (e.g. Si* wrappers → `si-wrappers.md`; MUI only if that doc says so / mui loader matched).
-7. Stamp thin brief `Org packs` with the **selected** set, e.g. `org-hub → Read forms.md + components.md (globs hit Paths); overview` or `org-csharp → platform-docs (**/*.cs hit)` or `none (no loader globs hit in-scope paths)` or `missing content: … — stop`.
+7. Stamp thin brief `Org packs` with the **selected** set, e.g. `org-hub → Read forms.md + components.md (globs hit Paths); overview` or `org-csharp → platform-docs (**/*.cs hit)` or `org-approvals → Read catch-clauses.md + public-xml-summaries.md (**/*.cs hit)` or `none (no loader globs hit in-scope paths)` or `missing content: … — stop`.
 
 **Do not:**
 
@@ -582,7 +580,7 @@ Org packs are **T3 conventions** installed into the write root (`devtools/org/**
 **Fail closed vs continue:**
 
 - Lock (or filesystem) **claims** a pack but the canonical content path for a **selected** loader is **missing** → **stop**; tell the user to re-run `Install-RepoPack` / sync — do not invent conventions from memory.
-- Soft expect absent (e.g. Approvals with only `org-baseline`) → **continue**; `Org packs: none`; do not block the tip.
+- Soft expect absent (e.g. Approvals **260**, or any Approvals write root with only `org-baseline` and no `devtools/org/approvals/`) → **continue**; `Org packs: none`; do not block the tip. `org-approvals` is expected on Approvals dest/dev after pack install; older lines are a soft miss.
 - Pack present but **no** loader globs hit in-scope paths → **continue** with `Org packs: <ids> (no loader globs hit Paths)` — do not force-read unrelated loaders.
 
 **Superpowers / planners:** pass write root + thin brief path + the **selected Read list** (not the full pack); require the same glob ∩ Paths step before tasks that edit code.
@@ -591,14 +589,15 @@ Org packs are **T3 conventions** installed into the write root (`devtools/org/**
 
 Optional **product toolkit** for maximal engagement without hard-wiring agent/skill names into DLB. Each write root may publish a **shared** `{writeRoot}/.cursor/agent-implementation-toolkit.json` (DLB, autonomous-dev, and other implementers may Read it). **Missing or empty file is valid** — DLB continues with built-ins (org packs, prove, security, ship/clearance) only. This is **not** Dual Resolve (Dual Resolve finds marketplace/plugin tooling). The catalog is **write-root local** — Read it from the engaged repo.
 
-**When:** every implement entry. **Resolve + `read` engage** with Org pack load (before product-decision / branch steps). **`task` spawn only after** product decisions are settled and the working branch exists when one was required (Implement mode steps 8–10). Brief mode may pre-stamp the **Toolkit** row when write root is known; implement always re-resolves.
+**When:** every implement entry. **Resolve + `read` engage** with Org pack load (before product-decision / branch steps). **`task` spawn only after** product decisions are settled and the working branch exists when one was required (Implement mode steps 7–9). Brief mode may pre-stamp the **Toolkit** row when write root is known; implement always re-resolves.
 
-**Two-tier engage (skills vs Tasks):**
+**Three-tier engage (skills, built-in checks, Tasks):**
 
 | Want | Mechanism |
 |------|-----------|
 | **Skills / docs used** | Write-root `{writeRoot}/.cursor/agent-implementation-toolkit.json` with `engage: read` — always engaged when `when.globs` hit (subject to **Read path allowlist**). **No** profile allowlist. |
-| **Task auto-spawn** (incl. fullmonty) | Catalog `engage: task` **plus** operator profile allowlist naming that agent **plus** on-disk write-root agent definition. Missing allowlist → **never** spawn (`read` still works). |
+| **Built-in verify checks** (e.g. format / lint / `.editorconfig` diagnostics) | Write-root catalog with `engage: check` + allowlisted symbolic `check` ID (`typesetter:format`, `typesetter:lint`) + `phase` (default `tip-close`, runs after code fixes and before Prove). Repo JSON never supplies raw shell commands or script paths. **No** profile allowlist. |
+| **Task auto-spawn** (incl. fullmonty) | Catalog `engage: task` **plus** operator profile allowlist naming that agent **plus** on-disk write-root agent definition. Missing allowlist → **never** spawn (`read` and `check` still work). |
 
 **Trust (task spawn — dual gate, no interactive Ask):** Catalog alone is not an open exec channel. Before any `engage: task` **spawn**, **both** must hold:
 
@@ -625,6 +624,15 @@ Residual risk (eyes open): allowlist is by **name**; a later PR can change that 
       "required": false
     },
     {
+      "id": "typesetter-lint",
+      "kind": "verify",
+      "engage": "check",
+      "check": "typesetter:lint",
+      "phase": "tip-close",
+      "when": { "globs": ["**/*.cs"] },
+      "required": false
+    },
+    {
       "id": "example-agent",
       "kind": "build",
       "engage": "task",
@@ -639,12 +647,14 @@ Residual risk (eyes open): allowlist is by **name**; a later PR can change that 
 | Field | Meaning |
 |-------|---------|
 | `id` | Stable catalog id (stamp this in the thin brief) |
-| `kind` | Hint only: `review` \| `build` \| `convention` |
-| `engage` | **`read`** → Read listed `paths` (path-allowlisted locations only; no profile allowlist); **`task`** → spawn Cursor Task **only** when profile-allowlisted + on-disk agent (after product decisions/branch) |
+| `kind` | Hint only: `review` \| `build` \| `convention` \| `verify` |
+| `engage` | **`read`** → Read listed `paths` (path-allowlisted locations only; no profile allowlist); **`check`** → run allowlisted built-in `check` ID at `phase` (default `tip-close`; no raw commands, no profile allowlist); **`task`** → spawn Cursor Task **only** when profile-allowlisted + on-disk agent (after product decisions/branch) |
+| `check` | Required when `engage` is `check` — symbolic built-in ID only (currently `typesetter:format`, `typesetter:lint`). Unknown IDs are rejected (skip, or stop if `required: true`) |
+| `phase` | Optional when `engage` is `check` — defaults to `tip-close` (runs after code fixes, before Hard static floor and Prove) |
 | `agent` | Required when `engage` is `task` — must match profile allowlist entry and `.cursor/**/agents/{agent}.md` under the write root |
 | `paths` | Required when `engage` is `read` — write-root-relative files to Read |
 | `when.globs` | Same Cursor-style globs as org loaders; match against brief **Paths** (write-root-relative) |
-| `required` | If `true` and engage fails (missing agent/path) → **stop**; if `false`/omitted → skip that row and continue |
+| `required` | If `true` and engage/resolve fails (missing agent/path/runner) → **stop**; if `false`/omitted → skip that row and continue (note: a `check` runner that *runs* and exits non-zero always fails closed) |
 
 **Per write root:**
 
@@ -653,53 +663,55 @@ Residual risk (eyes open): allowlist is by **name**; a later PR can change that 
 3. **Read** the file text. Parse JSON. **Invalid JSON** (non-empty but not parseable) → **stop** with a short repair hint (do not invent entries). Empty `entries` array / missing `entries` → `Toolkit: none` and continue.
 4. Reuse the same **validated in-scope Paths** set as Org pack load (reject `..` / outside write root).
 5. **Select** an entry iff **any** in-scope path matches **any** `when.globs` entry (same glob semantics as Org pack load). Entries with empty/missing `when.globs` are **not** auto-selected.
-6. Stamp thin brief `Toolkit` with selected ids + verbs (even before task spawn), e.g. `foreman (task, deferred); doc-type (read SKILL.md)` or `none (no when.globs hit Paths)` or `none (file missing)`.
+6. Stamp thin brief `Toolkit` with selected ids + verbs (even before task spawn / tip-close), e.g. `foreman (task, deferred); typesetter-format (check, tip-close); typesetter-lint (check, tip-close)` or `none (no when.globs hit Paths)` or `none (file missing)`.
 7. **Engage `read` rows now** (deterministic file order): each path must pass **Read path allowlist** + write-root containment. **Read** allowed files. Rejected/missing + `required: true` → stop; else skip. Skills need **only** the write-root catalog — no profile allowlist.
-8. **Engage `task` rows later** (Implement mode step 10 — after product decisions + branch):
-   - Load profile allowlist. Missing/invalid → if any selected `task` row has `required: true` → **stop** (tell operator to create the allowlist); else skip **all** `task` spawns (keep `read` results) and stamp `task rows skipped — no profile allowlist`.
+8. **Engage `task` rows later** (Implement mode step 9 — after product decisions + branch):
+   - Load profile allowlist. Missing/invalid → if any selected `task` row has `required: true` → **stop** (tell operator to create the allowlist); else skip **all** `task` spawns (keep `read` and `check` results) and stamp `task rows skipped — no profile allowlist`.
    - Deduplicate selected `task` rows by `agent` (first wins). Cap spawns at **3** distinct agents per implement run; skip the rest with a chat note (or stop if a skipped row is `required: true`).
    - For each remaining row: agent must be listed in allowlist **and** resolve to an on-disk write-root agent definition under **Read path allowlist** (canonical/symlink-safe). Either miss → skip (or stop if `required: true`).
    - Spawn Task with `subagent_type` = `agent` (inherit parent model). Pass thin brief path + splash Paths + selected org-pack/toolkit **read** path lists. Do **not** invent product-specific prompts beyond “follow that agent’s definition for this splash.”
    - Note engaged id/agent in chat (no per-spawn AskQuestion). Authorization is **name + on-disk definition at spawn time** (operator opted in by name; body changes are write-root PR risk — documented residual).
+9. **Engage `check` rows at Tip close** (after code fixes, before Hard static floor and Prove — see **Tip close** below). Execute matched `check` rows in catalog order (also re-check against actual dirty files when present).
 
 **Do not:**
 
 - Dual Resolve the catalog (it is not a plugin/pack id).
-- Hardcode product agent/skill names in this skill or command.
+- Hardcode product agent/skill names or repo-specific format/lint runners in this skill or command.
+- Execute raw shell commands or arbitrary script paths from `agent-implementation-toolkit.json` (`engage: check` only dispatches allowlisted symbolic IDs).
 - Spawn a `task` when the agent is missing from `%USERPROFILE%\.cursor\agent-implementation-toolkit-allowlist.json` **or** lacks a write-root agent definition file.
-- Spawn `task` rows before product decisions / working branch (steps 8–9).
+- Spawn `task` rows before product decisions / working branch (steps 7–8).
 - Read catalog paths outside the **Read path allowlist** (write-root containment alone is insufficient).
 - Treat catalog presence as ambient context when no globs hit Paths.
 - Auto-scaffold `.cursor/agent-implementation-toolkit.json` or the profile allowlist on first `/DLB` (both are opt-in — see pack README).
 
 **Fail closed vs continue:** invalid non-empty JSON or required engage miss → stop; absent / whitespace-empty / soft misses → continue with stamp.
 
-### Tip close (silent prep + static floor)
+### Tip close (toolkit checks + static floor)
 
-Tip-close is **DLB’s** format/lint prep + compile/typecheck floor on every implement path (including fullmonty). It runs when product code is believed done, **before** Prove and **before** ship offer / autoland. Typesetter must already be resolved at Implement entry (step 7); re-resolve only if `$typesetter` was lost.
+Tip-close runs when product code is believed done, **before** Prove and **before** ship offer / autoland (on every implement path including fullmonty). DLB does **not** hardcode typesetter — format/lint/diagnostics checks run **only** when a write root opts in via `engage: "check"` (`phase: "tip-close"`) in `.cursor/agent-implementation-toolkit.json`.
 
 **Locked order:**
 
-1. **Silent format** — per write root with tip dirty files (`-StartPath` when cwd is wrong):
-   - `& "$typesetter\Invoke-TypesetterFormatReady.ps1" -Json` (verify). Prefer `-Json`.
-   - If not ok → `& "$typesetter\Invoke-TypesetterFormatReady.ps1" -Fix -Json` then re-verify. Fail closed on remaining drift or tool error.
-   - `formatEngine` / engine `none` → **pass quietly** (no chat nag).
-2. **Silent lint** — same shape with `Invoke-TypesetterLintReady.ps1` (verify → `-Fix` → re-verify). `noGate: true` / engine `none` → **pass without chat nag** (do not print a per-run NO-GATE lecture). Fail closed on remaining issues or tool error when an engine exists.
-3. **Hard static floor** (stack-agnostic; **all Fix-in lines including 270**):
+1. **Toolkit `phase: "tip-close"` checks** — per write root with tip dirty files (`-StartPath` when cwd is wrong), in catalog order:
+   - If no `engage: "check"` (`phase: "tip-close"`) rows matched for this write root → skip quietly and proceed to step 2.
+   - When any matched row uses `typesetter:*`, **Dual Resolve** `sicon-typesetter` → `scripts/` on demand (plugin direct → newest `plugins/marketplaces|cache` bounded → packs dogfood only if no plugin; never prefer pack). Missing runner → **stop** if `required: true`, else soft-skip with one short note (e.g. `Toolkit check skipped (typesetter not installed)`).
+   - **`typesetter:format`**: `& "$typesetter\Invoke-TypesetterFormatReady.ps1" -StartPath <writeRoot> -Json` (verify) → if not ok, re-run with `-Fix -Json` then re-verify. `formatEngine` / engine `none` → **pass quietly** (no chat nag). Fail closed on remaining drift or tool error.
+   - **`typesetter:lint`**: `& "$typesetter\Invoke-TypesetterLintReady.ps1" -StartPath <writeRoot> -Json` (verify) → if not ok, re-run with `-Fix -Json` then re-verify. `noGate: true` / engine `none` → **pass without chat nag**. Fail closed on remaining issues (including `.editorconfig`-configured `dotnet-diagnostics`) or tool error.
+2. **Hard static floor** (stack-agnostic; **all Fix-in lines including 270**):
    - Splash `.cs` / `.csproj` → build the touched project(s): `dotnet build` for SDK-style, `msbuild` for .NET Framework. **Keep the build log out of context:** pass `-nologo -v:minimal '-clp:ErrorsOnly;Summary'` (quote the `-clp` value in PowerShell; an unquoted `;` splits the command), capture with `2>&1`, read `$LASTEXITCODE`, and on exit ≠ 0 print only the first 60 lines. Exit 0 → report pass; do not read or quote the log. Exit ≠ 0 → fail closed.
    - Splash `.ts` / `.tsx` / `.js` / `.jsx` → Read write-root `package.json` `scripts`. Run the **first present** of `typecheck` → `check:types` → `tsc` via `npm run <name>`. **Do not** invent `tsc --noEmit` when no such script exists. **Vitest / `test*` scripts are not a substitute** for this floor (they belong to Prove).
    - No build/typecheck tooling for this splash → honest one-line pass (e.g. “Static floor: no build/typecheck tooling for this splash”). Do **not** claim “passed build/typecheck.”
-4. **Prove** — see **Prove (inline-first)** below.
-5. **Amend after tip-close started** (format/lint/static/Prove red → fix code) → **re-enter from silent format** (step 1), not Prove-only. Re-resolve typesetter only if the scripts path was lost.
+3. **Prove** — see **Prove (inline-first)** below.
+4. **Amend after tip-close started** (toolkit check / static floor / Prove red → fix code) → **re-enter from step 1** (toolkit `tip-close` checks), not Prove-only.
 
 **Do / do not:**
 
 | Do | Do not |
 |----|--------|
-| Call typesetter **scripts** with `-Fix` when verify fails | Invoke `/format-ready` or `/lint-ready` (ask-first human UX) |
-| Run format then lint sequentially | Skip static floor on Fix-in 270 because tests will run |
+| Run matched `engage: "check"` rows in catalog order (`typesetter:*` scripts with `-Fix` when verify fails) | Invoke `/format-ready` or `/lint-ready` (ask-first human UX) |
+| Resolve `sicon-typesetter` on demand only when a write-root toolkit declares `typesetter:*` | Fail closed at Implement entry demanding typesetter in repos that did not opt in |
 | Treat engine none / NO-GATE as quiet pass | Nag NO-GATE every tip; invent Hub typecheck / `tsc --noEmit` |
-| Fail closed when typesetter Dual Resolve missed at entry | Soft-skip missing typesetter (that is for clearance, not tip-close) |
+| Fail closed when a running check exits non-zero or a `required: true` runner is missing | Execute arbitrary commands or unallowlisted check IDs from repo JSON |
 
 ### Prove (inline-first)
 
@@ -809,7 +821,7 @@ if ($prId -gt 0) {
 
 ### Clearance (fullmonty)
 
-DLB ships primarily as a **Team Marketplace plugin** (`sicon-devops-leading-brief`). Plugins **cannot** declare install-time required deps the way packs’ `requires` do — do **not** assume `pr-clearance` was installed with DLB. Pack dogfood **requires** `ado-core` and `typesetter`.
+DLB ships primarily as a **Team Marketplace plugin** (`sicon-devops-leading-brief`). Plugins **cannot** declare install-time required deps the way packs’ `requires` do — do **not** assume `pr-clearance` was installed with DLB. Pack dogfood **requires** `ado-core`.
 
 | Clearance tooling | Behaviour |
 |-------------------|-----------|
@@ -836,11 +848,12 @@ Straight `/DLB <id> implement` skips step 1. **fullmonty** skips this whole sect
 When Ledger is installed, DLB writes its run entries through Ledger's helper. DLB decides **when**; Ledger only records what it is told. When Ledger is **not** installed, skip every step here **silently**: no warning, no retry, no change to DLB's result.
 
 - **Resolve once per invoke (paths only):** Context Ledger has no plugin, so look only at the profile install: `%USERPROFILE%\.cursor\packs\context-ledger\scripts\Invoke-ContextLedgerEntry.ps1`. Not found → skip this section for the invoke. If a Ledger plugin is added later, check the plugin path first and keep this path as the fallback.
-- **`run_start`:** at invocation, before any other work, run `Invoke-ContextLedgerEntry.ps1 -Entry run_start -SkillId dlb -SkillVersion <version> -VersionSource <source> [-WorkItemId <id>]`. Do **not** pipe this call to `Out-Null` or otherwise discard its output: on success it prints the run id, and Ledger links the chat to the run from that printed id (with a store lookup as backstop). Run it **alone in its own Shell call** (not combined with `Test-Path` or any other command) and **exactly once per invoke**. Never retry it, even when no run id is visible in the output: Ledger links passively, and a second `run_start` replaces the first and splits the run. Take `version` and `source` from this skill's own frontmatter, which is already loaded; do **not** Read the file again. Pass `-WorkItemId` when `/DLB <id>` already carries it; omit it on a bare `/DLB`.
-- **`run_context`:** when the work item id becomes known after a bare `/DLB` (the user supplies it), run `Invoke-ContextLedgerEntry.ps1 -Entry run_context -WorkItemId <id> | Out-Null`. Do not resend values that are unchanged.
-- **`run_end`:** a run is one `/DLB` start, however many prompts follow it in this chat. It ends when a `/pr-clearance` loop or a `/codeant-triage` loop finishes in this chat, whether DLB started it or the user did. When one finishes, run `Invoke-ContextLedgerEntry.ps1 -Entry run_end -Outcome <clearance|triage> | Out-Null`, using `clearance` for `/pr-clearance` and `triage` for `/codeant-triage` (including its uapscan variants). `/pr-clearance` runs CodeAnt triage silently inside itself: that inner triage is **not** a `/codeant-triage` end, so send one entry for the outer loop only. The two are different kinds of run and do not occur in the same run: `/pr-clearance` is the hands-off path, `/codeant-triage` is the hands-on path for specific input and changes. Each has its own end trigger and its own `-Outcome`. If the same kind of loop finishes again later in the chat, send another; Ledger keeps the latest. Everything between the start and that end sends nothing.
-- Successful entries are silent: do not mention them in chat.
-- **Failures are not silent.** If an entry is rejected (non-zero exit), retry it once with corrected values. If it still fails, post one short line in chat, for example `Ledger entry run_end not recorded: <code>`, using the code the helper returns and never the values. Then carry on with the work. A Ledger failure never blocks DLB's own result.
+- **Work item id on Ledger calls:** when passing `-WorkItemId`, use only a digits-only ADO id from the invoke or the operator (`^[1-9][0-9]{0,9}$`). Pass it quoted (`-WorkItemId '<id>'`). Never interpolate free text into the Shell command.
+- **`run_start`:** at invocation, before any other work, run `Invoke-ContextLedgerEntry.ps1 -Entry run_start -SkillId dlb -SkillVersion <version> -VersionSource <source> [-WorkItemId '<id>']`. Do **not** pipe this call to `Out-Null` or otherwise discard its output: on success it prints the run id, and Ledger links the chat to the run from that printed id (with a store lookup as backstop). **Keep that run id for the rest of the invoke** and pass it as `-RunId` on every later entry. Run it **alone in its own Shell call** (not combined with `Test-Path` or any other command) and **exactly once per invoke**. Never retry it, even when no run id is visible in the output: Ledger links passively, and a second `run_start` replaces the first and splits the run. Take `version` and `source` from this skill's own frontmatter, which is already loaded; do **not** Read the file again. Pass `-WorkItemId '<id>'` when `/DLB <id>` already carries a digits-only id; omit it on a bare `/DLB`.
+- **`run_context`:** when the work item id becomes known after a bare `/DLB` (the user supplies it), run `Invoke-ContextLedgerEntry.ps1 -Entry run_context -RunId '<run_id from run_start>' -WorkItemId '<id>' | Out-Null`. Do not resend values that are unchanged.
+- **`run_end`:** a run is one `/DLB` start, however many prompts follow it in this chat. It ends when a `/pr-clearance` loop or a `/codeant-triage` loop finishes in this chat, whether DLB started it or the user did. When one finishes, run `Invoke-ContextLedgerEntry.ps1 -Entry run_end -RunId '<run_id from run_start>' -Outcome <clearance|triage> | Out-Null`, using `clearance` for `/pr-clearance` and `triage` for `/codeant-triage` (including its uapscan variants). **Always pass `-RunId`** — the helper rejects `run_end` without it (`FIELD_INVALID:run_id`). Pass the run id quoted; use only the id printed by `run_start` (`^r-[0-9a-f]{12}$`). Do not combine the call with other finalize work in a way that drops the id. `/pr-clearance` runs CodeAnt triage silently inside itself: that inner triage is **not** a `/codeant-triage` end, so send one entry for the outer loop only. The two are different kinds of run and do not occur in the same run: `/pr-clearance` is the hands-off path, `/codeant-triage` is the hands-on path for specific input and changes. Each has its own end trigger and its own `-Outcome`. If the same kind of loop finishes again later in the chat, send another; Ledger keeps the latest. Everything between the start and that end sends nothing.
+- Successful `run_context`, `run_end`, and `run_abandoned` entries are silent in chat. `run_start` is the exception: announce it once per Step 0 Report.
+- **Failures are not silent.** For `run_context`, `run_end`, and `run_abandoned`: if rejected (non-zero exit), retry once with corrected values. If it still fails, post one short line in chat, for example `Ledger entry run_end not recorded: <code>`, using the code the helper returns and never the values. Then carry on with the work. **`run_start` is never retried** (see Step 0): a second start replaces the first and splits the run. If `run_start` fails, post the one-line failure and continue without a Ledger run for that invoke. A Ledger failure never blocks DLB's own result.
 
 ## Rules
 
@@ -848,9 +861,9 @@ When Ledger is installed, DLB writes its run entries through Ledger's helper. DL
 - **ADO reads:** **Dual Resolve** `sicon-ado-core` → `scripts/ado-core.ps1` → verify version ≥ 0.5.0 + WI helpers → `Get-AdoCoreWorkItem -Expand relations` + comments, digest only (surface `truncated`) → on miss/fail TFS REST → azgit last; no hand-rolled WIT URIs; do not `Read` ado-core.ps1.
 - **Halo:** prefer API; if case id exists and API fails → **navigate the IDE browser to the known ticket URL** (reuse Halo tab, else any tab, else `browser_navigate`). **Do not ask the user to open Halo.** Login prompt → wait; if still login, continue brief without Halo. Yield only if browser tools are missing / navigate throws, or the user declines. Never demote that ask to Enrich after a finished brief.
 - **Brief:** rich **chat** report (findings + Enrich); purge stale `{id}` paths then **trimmed implementer brief file** (no Enrich / Next / Links followed; mandatory **Constitution** **Reuse → Minimal → YAGNI**; single Brief block with labeled **In tip** / **Out of tip** / **Blast radius** / **Splash** / **Prove notes** / weak-AC fences when needed); stop; user need not say “enrich” — fold-ins update chat + file; Enrich is never a gate option. **Approvals-in-Hub:** when triggered, Read Hub `approvals-in-hub.md` if present else local org-hub contrib if available — then harden Paths/brief; menu/screenshot beats Found-in; WAP settings not Platform PR. **Timesheet surface cues:** after timesheet pre-filter **and** digest/Halo image URL(s) — download+Read image(s); only if entry chrome is confirmed, Read `approvals-timesheet-surface-cues.md` once; soft-miss / skip otherwise. **Points smell** (chat Subjective when StoryPoints vs blast radius already mismatched; Enrich only if tip width/Splash would change) is chat-only, not a stop, not tip-broaden authority, not thin-file content. Do **not** call azgit `get_refine_spec_prompt` / `get_triage_prompt` or paste Hub AC / PO Description into the brief or ADO.
-- **Implement:** on `/DLB … implement` **or** post-brief go-ahead per **Detect implement**: **Read the this-invoke thin brief file** as **sole** card-truth **and initial seed**; clean tree; do not re-paste the fat chat report; do not reuse prior-run briefs; **inline** unless user pinned Superpowers; Brief must have **Blast radius** + **In tip** + **Out of tip** before first edit (rewrite if missing — no human blast-radius/refactor gate); **Org pack load** + **typesetter Dual Resolve (required)** then Implement policy (**Reuse → Minimal → YAGNI** + three lanes) always applies. Missing typesetter → stop before coding. Ask only on real product-decision blockers.
+- **Implement:** on `/DLB … implement` **or** post-brief go-ahead per **Detect implement**: **Read the this-invoke thin brief file** as **sole** card-truth **and initial seed**; clean tree; do not re-paste the fat chat report; do not reuse prior-run briefs; **inline** unless user pinned Superpowers; Brief must have **Blast radius** + **In tip** + **Out of tip** before first edit (rewrite if missing — no human blast-radius/refactor gate); **Org pack load** + **Repo toolkit load** (`read` now, `task` after decisions/branch when allowlisted, `check` at Tip close) then Implement policy (**Reuse → Minimal → YAGNI** + three lanes) always applies. Ask only on real product-decision blockers.
 - **No opportunistic fixes** / out-of-tip perf-alignment-drive-by in this tip — record under **Out of tip**; separate card. Path prerequisites of the chosen path stay **in tip**.
-- **Tip close:** after product code, before ship — silent typesetter format → lint (scripts + `-Fix`; never slash ask UX) → hard static floor (dotnet build / repo `typecheck|check:types|tsc` script when present; else honest pass; Vitest ≠ typecheck) → Prove. Amend → re-enter from format prep. Engine none / NO-GATE → quiet pass (no nag).
+- **Tip close:** after product code, before Prove / ship — matched repo-toolkit `engage: "check"` (`phase: "tip-close"`) rows in catalog order (e.g. `typesetter:format` → `typesetter:lint` via on-demand Dual Resolve + silent scripts/`-Fix`; never slash ask UX; skip quietly if none declared) → hard static floor (dotnet build / repo `typecheck|check:types|tsc` script when present; else honest pass; Vitest ≠ typecheck) → Prove. Amend → re-enter from toolkit tip-close checks. Engine none / NO-GATE → quiet pass (no nag).
 - **Org packs:** lock + `devtools/org/**` → select write-root org loaders by **frontmatter glob ∩ thin-brief Paths**, then force **Read** only that set (plus at most one pack overview); do not auto-install; do not flip `alwaysApply`; fail closed only when a **selected** content path is missing; soft-expect absence or no glob hits is not a tip block.
 - **Hard fence:** do **not** infer, offer, or auto-load Superpowers / SDD / TDD on the inline path — pin only.
 - **Ship:** parallel flag; default **offer only** after implement; on ship intent or offer-accept → **Ship message gate** before commit (nineyards-shaped prose: show drafts; **edits** or **`go`**; no AskQuestion); never land ordinary ship with an unconfirmed message. **`fullmonty`:** implement + ship **autoland** (no Enrich stop, no ship offer, no message gate — land as if **`go`**); product decisions **early** (before first edit when visible); **disregard** security broaden offers; when clearance tooling resolves → **drive `/pr-clearance` to quiet** (or hard-stop finalize) before claiming ship-complete; else **safe fallback** (warn + skip — see **Clearance (fullmonty)**; plugins cannot declare clearance as a required dep). **Reuse an open PR for the branch** via `Resolve-AdoCorePullRequestId -ApiBase -SourceBranch` (Ship ado snippet; or `Get-AdoCoreOpenPullRequestsForBranch` with explicit 0 / 1 / >1 — never silently pick the first when >1) — do not create a duplicate; **ADO PR must link the DLB work-item id** (prefer `-WorkItemIds` on create; else `Link-AdoCoreWorkItemToPullRequest -Endpoints -WitApiBase`) (fail closed); also link related WIs from the card when present (soft-fail); ordinary ship prefers `/pr-clearance` when available.

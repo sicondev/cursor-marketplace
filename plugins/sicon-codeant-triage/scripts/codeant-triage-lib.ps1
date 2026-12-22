@@ -440,7 +440,7 @@ function Get-CodeAntAdoCoreScriptCandidates {
     $cacheRoot = Join-Path $pluginsRoot 'cache'
     if (Test-Path -LiteralPath $cacheRoot) {
         $cached = @(
-            Get-ChildItem -LiteralPath $cacheRoot -Recurse -Filter 'ado-core.ps1' -File -ErrorAction SilentlyContinue |
+            Get-ChildItem -LiteralPath $cacheRoot -Recurse -Depth 8 -Filter 'ado-core.ps1' -File -ErrorAction SilentlyContinue |
                 Where-Object {
                     $_.FullName -match '[\\/]sicon-ado-core[\\/].*[\\/]scripts[\\/]ado-core\.ps1$'
                 } |

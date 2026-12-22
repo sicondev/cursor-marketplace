@@ -138,6 +138,11 @@ function Assert-AdoCoreTrustedApiBase {
         $adoCoreStub | Set-Content -LiteralPath $packScript -Encoding UTF8
         Assert-Equal $packScript (Resolve-CodeAntAdoCoreScriptPath -ProfileRoot $tempRoot) 'user-pack ado-core is the fallback'
 
+        $cacheScript = Join-Path $tempRoot '.cursor\plugins\cache\sicondev-cursor-marketplace\sicon-ado-core\testhash\scripts\ado-core.ps1'
+        New-Item -ItemType Directory -Path (Split-Path -Parent $cacheScript) -Force | Out-Null
+        $adoCoreStub | Set-Content -LiteralPath $cacheScript -Encoding UTF8
+        Assert-Equal $cacheScript (Resolve-CodeAntAdoCoreScriptPath -ProfileRoot $tempRoot) 'cache ado-core is preferred over the user pack'
+
         $pluginScript = Join-Path $tempRoot '.cursor\plugins\sicon-ado-core\scripts\ado-core.ps1'
         New-Item -ItemType Directory -Path (Split-Path -Parent $pluginScript) -Force | Out-Null
         @'
@@ -227,6 +232,7 @@ function Set-AdoCorePullRequestThreadStatus { }
     Assert-True ($fetchRaw -match 'Get-AdoCorePullRequestThreads\b') 'fetch lists threads through ado-core'
     Assert-True (-not ($fetchRaw -match '@\(\s*Get-AdoCorePullRequestThreads')) 'fetch does not nest the ado-core thread array with @()'
     $libRaw = Get-Content -LiteralPath (Join-Path $scriptDir 'codeant-triage-lib.ps1') -Raw
+    Assert-True ($libRaw -match 'Get-ChildItem -LiteralPath \$cacheRoot -Recurse -Depth 8 -Filter ''ado-core\.ps1''') 'ado-core cache scan is depth-bounded'
     Assert-True ($libRaw -match 'Get-AdoCorePullRequestThreads\b') 'thread list wrapper delegates to ado-core'
     Assert-True (-not ($libRaw -match 'return\s+@\(\s*Get-AdoCorePullRequestThreads')) 'wrapper does not nest the ado-core thread array with @()'
     $reviewRaw = Get-Content -LiteralPath (Join-Path $scriptDir 'codeant-review-state.ps1') -Raw

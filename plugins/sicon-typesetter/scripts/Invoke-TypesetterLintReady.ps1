@@ -117,6 +117,25 @@ foreach ($key in @($groups.Keys | Sort-Object)) {
                     }
                 }
             }
+            elseif ($eng -eq 'dotnet-diagnostics') {
+                $csFiles = @($lintFiles | Where-Object { $_ -match '\.cs$' })
+                if ($csFiles.Count -eq 0) { continue }
+                $diagIds = @($tooling.editorConfigDiagnostics)
+                if ($diagIds.Count -eq 0) { continue }
+                $diagRun = Invoke-TypesetterDotnetDiagnostics -RepoRoot $key -CsFiles $csFiles -DiagnosticIds $diagIds -ProjectIndex $tooling.projectIndex
+                $output = Add-TypesetterReportOutput -Existing $output -Chunk ([string]$diagRun.Output)
+                if (-not $diagRun.Ok) {
+                    $ok = $false
+                    $overallPass = $false
+                    if ($diagRun.ErrorCount -gt 0) {
+                        $message = ('dotnet diagnostics build failed ({0} error(s), {1} issue(s)).' -f $diagRun.ErrorCount, $diagRun.IssueCount)
+                    } else {
+                        $message = ('dotnet diagnostics found {0} issue(s) on dirty .cs files.' -f $diagRun.IssueCount)
+                    }
+                } elseif (-not $message) {
+                    $message = ('dotnet diagnostics clean ({0} dirty .cs file(s)).' -f $csFiles.Count)
+                }
+            }
         }
     } finally {
         Pop-Location
