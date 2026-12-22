@@ -1,6 +1,6 @@
 # Sicon Devops Leading Brief
 
-Devops Leading Brief — ADO card context via /DLB; fat chat + thin brief with In tip / Out of tip / Blast radius / Prove notes; implement inline by default (Superpowers only when pinned); typesetter required; tip-close silent format+lint + hard static floor then Prove; ship offer with nineyards-shaped message gate; fullmonty = implement + autoland ship + pr-clearance when tooling present (else warn + skip)
+Devops Leading Brief — ADO card context via /DLB; fat chat + thin brief with In tip / Out of tip / Blast radius / Prove notes; implement inline by default (Superpowers only when pinned); tip-close = repo-toolkit checks (e.g. typesetter format/lint when declared) + hard static floor then Prove; ship offer with nineyards-shaped message gate; fullmonty = implement + autoland ship + pr-clearance when tooling present (else warn + skip)
 
 Install from the Sicon Team Marketplace, then use `/DLB` in chat.
 
@@ -24,7 +24,7 @@ This pack’s `content/` holds the README plus thin optional cue files (e.g. tim
 | `/DLB <id> implement` | Implement — **inline** (Superpowers only if pinned); ship offer by default |
 | `/DLB <id> fullmonty` | Implement + ship **autoland** (no Enrich stop / ship offer / message gate) + `/pr-clearance` **to quiet** when available (else warn + skip); product decisions early; disregard security broaden |
 
-**Tip close (Implement / fullmonty):** after product code, before ship — Dual Resolve **typesetter** must already have succeeded at implement entry (fail closed if missing). Then silent format → silent lint (typesetter **scripts** + `-Fix`; never `/format-ready` / `/lint-ready` ask UX) → hard static floor → Prove. Engine none / NO-GATE → quiet pass (no per-run nag). Static floor: .NET = `dotnet build` / `msbuild` touched projects with errors-only output (`-nologo -v:minimal '-clp:ErrorsOnly;Summary'`; first 60 lines on failure) (all Fix-in lines, including **270**); Hub/TS = first present `package.json` script among `typecheck` → `check:types` → `tsc` only (do not invent `tsc --noEmit`; Vitest ≠ typecheck). Missing floor tool → honest pass. Amend after tip-close → re-enter from format prep.
+**Tip close (Implement / fullmonty):** after product code, before Prove and ship — run matched write-root toolkit `engage: "check"` (`phase: "tip-close"`) entries in catalog order (e.g. `typesetter:format` → `typesetter:lint` via on-demand Dual Resolve + silent scripts/`-Fix`; never `/format-ready` / `/lint-ready` ask UX; skip quietly if none declared) → hard static floor → Prove. Engine none / NO-GATE → quiet pass (no per-run nag). Static floor: .NET = `dotnet build` / `msbuild` touched projects with errors-only output (`-nologo -v:minimal '-clp:ErrorsOnly;Summary'`; first 60 lines on failure) (all Fix-in lines, including **270**); Hub/TS = first present `package.json` script among `typecheck` → `check:types` → `tsc` only (do not invent `tsc --noEmit`; Vitest ≠ typecheck). Missing floor tool → honest pass. Amend after tip-close → re-enter from toolkit tip-close checks.
 
 **Prove / Fix-in:** new unit-test *files* only when card **Fix in** is **270** (mainline). Fix-in **260** (and other non-270) → build + existing splash tests only. Cherry to another version → product paths by default (omit `*Tests*`, `*.test.*` / `*.spec.*`, `__tests__/**`, and project-file churn unless Join).
 
@@ -36,11 +36,13 @@ This pack’s `content/` holds the README plus thin optional cue files (e.g. tim
 
 **Timesheet surface cues (0.6.4+):** optional Findings sharpen only. Pre-filter = card/Paths already obviously timesheet-related; hard gate = digest/Halo **image URL**(s) (ADO keeps imgs as `[image: url]` — that counts). Download+Read image(s); only if timesheet **entry** chrome is confirmed, Read `approvals-timesheet-surface-cues.md` once. Soft-miss / skip otherwise. Not a gate; not keyword-only.
 
+**Org pack load — org-approvals (0.6.6+):** when the write root locks `org-approvals` or has `devtools/org/approvals/` backed by the installed pack manifest (bare directory presence alone is not provenance), select org-managed Approvals loaders by glob ∩ Paths and Read those dests (`api-data-context`, `catch-clauses`, `public-xml-summaries`, `sage-clock-datetime`, `webforms-member-qualifiers`, `local-web-config`). Approvals **260** / baseline-only write roots are a soft miss (`Org packs: none`) — do not auto-install and do not fail the tip.
+
 **Non-goals of tip-close:** nineyards format/lint composition; adding ESLint/analyzer rules to product repos; changing slash ask-first UX for `/format-ready` / `/lint-ready`.
 
 ## Make implementers engage my skills / Tasks
 
-DLB (and other implementers such as autonomous-dev) do **not** hardcode product agents. The write-root catalog is **shared**: .cursor/agent-implementation-toolkit.json. Two tiers:
+DLB (and other implementers such as autonomous-dev) do **not** hardcode product agents. The write-root catalog is **shared**: .cursor/agent-implementation-toolkit.json. Three tiers:
 
 ### Skills (always via write-root catalog)
 
@@ -64,6 +66,7 @@ Unattended `/DLB` / fullmonty can spawn Tasks **only** when you opt in on your m
 | `engage` | Needs toolkit row | Needs profile allowlist | Behaviour |
 |----------|-------------------|-------------------------|-----------|
 | `read` | yes | **no** | Read path-allowlisted files under `.cursor/skills\|agents\|rules/`, `devtools/org/`, `docs/` |
+| `check` | yes | **no** | At `phase` (default `tip-close`, after code fixes and before Prove): run allowlisted built-in check (`typesetter:format`, `typesetter:lint`) — no raw shell commands in repo JSON |
 | `task` | yes | **yes** | After product decisions + branch: spawn Task if allowlisted **and** on-disk agent exists |
 
 **You do not need to change the skill/agent itself** for discovery. Keep normal `SKILL.md` / agent definitions; point the catalog at them; add Task names to your profile allowlist only if you want auto-spawn.
@@ -104,7 +107,7 @@ Notes:
 
 ## Reliability
 
-Supported contract: `/DLB` + skill + triggers; pack dogfood **requires** `ado-core` + `typesetter`. Implement tip-close Dual Resolve of typesetter is fail-closed. Write-root format/lint/build engines may be absent (NO-GATE / honest static pass). ADO/Halo quality and ship-chain success remain agent- and environment-dependent.
+Supported contract: `/DLB` + skill + triggers; pack dogfood **requires** `ado-core`. Repo-toolkit `engage: "check"` rows (e.g. `typesetter:format` / `typesetter:lint`) resolve on demand during tip-close (fail closed when `required: true` or when a running check reports issues). Write-root format/lint/build engines may be absent (NO-GATE / honest static pass). ADO/Halo quality and ship-chain success remain agent- and environment-dependent.
 
 ## Reason for existing
 
