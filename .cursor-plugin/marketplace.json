@@ -6,7 +6,7 @@
               },
     "metadata":  {
                      "description":  "Sicon Marketplace Cursor Plugins",
-                     "version":  "0.1.64"
+                     "version":  "0.1.65"
                  },
     "plugins":  [
                     {
@@ -55,11 +55,6 @@
                         "description":  "Create Sage 200 ObjectStore read views and view collections from the live database schema, with generated joins and API models"
                     },
                     {
-                        "name":  "sicon-ado-core",
-                        "source":  "./plugins/sicon-ado-core",
-                        "description":  "Shared Azure DevOps Git, pull-request, work-item, and build library for other Sicon plugins (no slash command)"
-                    },
-                    {
                         "name":  "sicon-pr-clearance",
                         "source":  "./plugins/sicon-pr-clearance",
                         "description":  "Drive an Azure DevOps pull request to review-quiet via Policy, Human, and configured review tools"
@@ -78,6 +73,11 @@
                         "name":  "sicon-devops-leading-brief",
                         "source":  "./plugins/sicon-devops-leading-brief",
                         "description":  "Devops Leading Brief — ADO card context via /DLB; fat chat + thin brief with In tip / Out of tip / Blast radius / Prove notes; implement inline by default (Superpowers only when pinned); tip-close = repo-toolkit checks (e.g. typesetter format/lint when declared) + hard static floor then Prove; implement then ships and clears the PR to quiet without prompts and never merges (clearance is skipped with a warning when not installed); implement, no PR stops after the security review; a cherry to another version line clears both PRs as a pair"
+                    },
+                    {
+                        "name":  "sicon-ado-core",
+                        "source":  "./plugins/sicon-ado-core",
+                        "description":  "Shared Azure DevOps Git, pull-request, work-item, and build library for other Sicon plugins (no slash command)"
                     }
                 ]
 }

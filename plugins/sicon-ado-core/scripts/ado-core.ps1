@@ -1,7 +1,7 @@
 #Requires -Version 5.1
 Set-StrictMode -Version Latest
 
-$script:AdoCoreLibraryVersion = [version]'0.14.0'
+$script:AdoCoreLibraryVersion = [version]'0.15.0'
 
 # System / derived fields never copied by Clone-AdoCoreWorkItem.
 $script:AdoCoreCloneAlwaysSkipFieldRefNames = [System.Collections.Generic.HashSet[string]]::new(
@@ -719,6 +719,89 @@ function Get-AdoCoreWorkItemComments {
         comments  = @($comments.ToArray())
         truncated = $truncated
     }
+}
+
+function Get-AdoCoreWorkItemMention {
+    <#
+    .SYNOPSIS
+      Return HTML that mentions a recent commenter on a work item, for use in comment text.
+    .DESCRIPTION
+      One bounded GET of the newest comments (-MaxComments, default 20); never reads the work item.
+      Matches comment authors on exact display name (case-insensitive).
+      -ErrorPolicy Fail (default): no matching author, or HTTP 404, throws ErrorId AdoCoreResourceNotFound.
+      -ErrorPolicy Omit: no matching author, or HTTP 404, returns $null. Never returns plain @Name text,
+      which looks like a mention but notifies nobody; that fallback is the caller's decision.
+      More than one identity with the name throws ErrorId AdoCoreIdentityAmbiguous, including under Omit.
+      Any other failure throws ErrorId AdoCoreReadFailed, message
+      "Could not read ADO work item comments: ...", including under Omit.
+    #>
+    param(
+        [Parameter(Mandatory = $true)]
+        [ValidateRange(1, [int]::MaxValue)]
+        [int]$WorkItemId,
+
+        [Parameter(Mandatory = $true)]
+        [string]$DisplayName,
+
+        [ValidateRange(1, 50)]
+        [int]$MaxComments = 20,
+
+        [ValidateSet('Fail', 'Omit')]
+        [string]$ErrorPolicy = 'Fail',
+
+        [string]$WorkspaceRoot = '',
+        [string]$WitApiBase = '',
+        [string]$Collection = '',
+        [string]$Project = '',
+        [string]$Repository = '',
+        [string]$ServerUrl = ''
+    )
+
+    $name = $DisplayName.Trim().TrimStart('@')
+    if ([string]::IsNullOrWhiteSpace($name)) {
+        throw 'DisplayName is required.'
+    }
+
+    $base = Resolve-AdoCoreWitApiBaseValue -WorkspaceRoot $WorkspaceRoot -WitApiBase $WitApiBase `
+        -Collection $Collection -Project $Project -Repository $Repository -ServerUrl $ServerUrl
+    Assert-AdoCoreTrustedApiBase -ApiBase $base -Name 'WitApiBase'
+
+    $uri = "$base/workitems/$WorkItemId/comments?`$top=$MaxComments&order=desc&api-version=7.0-preview.3"
+    $response = Invoke-AdoCoreAuthenticatedGet -Uri $uri -ErrorPolicy $ErrorPolicy `
+        -NotFoundMessage "ADO work item $WorkItemId comments were not found." `
+        -ReadContext 'ADO work item comments'
+    if ($null -eq $response) { return $null }
+
+    try {
+        $payload = $response.Content | ConvertFrom-Json
+        $ids = @($payload.comments |
+            Where-Object { $_.createdBy.displayName -eq $name } |
+            ForEach-Object { ([guid]$_.createdBy.id).ToString() } |
+            Select-Object -Unique)
+    }
+    catch {
+        Stop-AdoCoreTerminatingError -Message "Could not read ADO work item comments: $($_.Exception.Message)" `
+            -ErrorId 'AdoCoreReadFailed' `
+            -Category ([System.Management.Automation.ErrorCategory]::ReadError) `
+            -InnerException $_.Exception
+    }
+
+    if ($ids.Count -gt 1) {
+        Stop-AdoCoreTerminatingError `
+            -Message "'$name' matches $($ids.Count) identities in the newest $MaxComments comments on work item $WorkItemId." `
+            -ErrorId 'AdoCoreIdentityAmbiguous' `
+            -Category ([System.Management.Automation.ErrorCategory]::InvalidResult)
+    }
+    if ($ids.Count -eq 0) {
+        if ($ErrorPolicy -eq 'Omit') { return $null }
+        Stop-AdoCoreTerminatingError `
+            -Message "'$name' did not write any of the newest $MaxComments comments on work item $WorkItemId." `
+            -ErrorId 'AdoCoreResourceNotFound' `
+            -Category ([System.Management.Automation.ErrorCategory]::ObjectNotFound)
+    }
+
+    $label = [System.Net.WebUtility]::HtmlEncode($name)
+    return "<a href=`"#`" data-vss-mention=`"version:2.0,$($ids[0])`">@$label</a>"
 }
 
 function Add-AdoCoreWorkItemComment {
