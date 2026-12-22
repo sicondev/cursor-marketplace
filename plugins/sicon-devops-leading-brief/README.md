@@ -1,6 +1,6 @@
 # Sicon Devops Leading Brief
 
-Devops Leading Brief — ADO card context via /DLB; fat chat + thin brief with In tip / Out of tip / Blast radius / Prove notes; implement inline by default (Superpowers only when pinned); tip-close = repo-toolkit checks (e.g. typesetter format/lint when declared) + hard static floor then Prove; ship offer with nineyards-shaped message gate; fullmonty = implement + autoland ship + pr-clearance when tooling present (else warn + skip)
+Devops Leading Brief — ADO card context via /DLB; fat chat + thin brief with In tip / Out of tip / Blast radius / Prove notes; implement inline by default (Superpowers only when pinned); tip-close = repo-toolkit checks (e.g. typesetter format/lint when declared) + hard static floor then Prove; implement then ships and clears the PR to quiet without prompts and never merges (clearance is skipped with a warning when not installed); implement, no PR stops after the security review; a cherry to another version line clears both PRs as a pair
 
 Install from the Sicon Team Marketplace, then use `/DLB` in chat.
 
@@ -21,14 +21,28 @@ This pack’s `content/` holds the README plus thin optional cue files (e.g. tim
 | Command | Purpose |
 |---------|---------|
 | `/DLB <id>` | Brief — findings + Enrich; write thin brief file; stop |
-| `/DLB <id> implement` | Implement — **inline** (Superpowers only if pinned); ship offer by default |
-| `/DLB <id> fullmonty` | Implement + ship **autoland** (no Enrich stop / ship offer / message gate) + `/pr-clearance` **to quiet** when available (else warn + skip); product decisions early; disregard security broaden |
+| `/DLB <id> implement` | Implement **inline** (Superpowers only if pinned), then commit, push, PR, CodeAnt and `/pr-clearance` **to quiet** (warn + skip when clearance is not installed). No prompts between steps; never merges |
+| `/DLB <id> implement, no PR` | Same, stopping after the security review: no commit, push or PR |
 
-**Tip close (Implement / fullmonty):** after product code, before Prove and ship — run matched write-root toolkit `engage: "check"` (`phase: "tip-close"`) entries in catalog order (e.g. `typesetter:format` → `typesetter:lint` via on-demand Dual Resolve + silent scripts/`-Fix`; never `/format-ready` / `/lint-ready` ask UX; skip quietly if none declared) → hard static floor → Prove. Engine none / NO-GATE → quiet pass (no per-run nag). Static floor: .NET = `dotnet build` / `msbuild` touched projects with errors-only output (`-nologo -v:minimal '-clp:ErrorsOnly;Summary'`; first 60 lines on failure) (all Fix-in lines, including **270**); Hub/TS = first present `package.json` script among `typecheck` → `check:types` → `tsc` only (do not invent `tsc --noEmit`; Vitest ≠ typecheck). Missing floor tool → honest pass. Amend after tip-close → re-enter from toolkit tip-close checks.
+After a brief, reply `implement` or `implement, no PR`; there is no need to repeat the slash command.
+
+**Behaviour change (0.7.0):**
+
+- `implement` now ships and clears by default. Before, it stopped and asked. Use `implement, no PR` (or `hold` / `skip ship`) when you want code only.
+- The separate all-in keyword is gone, with no alias. `implement` does that job.
+- Commit and PR wording is drafted and used without asking. Optional hardening from the security scan is ignored; every medium+ finding is still fixed or stops the run.
+- New stop: DLB does not edit when it could not reproduce the problem or the cause is not established.
+- New paired cherry flow, below.
+
+**Paired cherry (0.7.0+):** ask for a cherry to another version line and DLB opens both PRs, then clears them one at a time: origin, carry fixes across, second PR, carry fixes back together, origin again. If that last pass finds something safe and bounded, it gets one extra lap. Anything beyond that stops with both branches matching and the finding left open. Judgement calls are asked once and applied to both, dismissals carry across unless there is new evidence, and a cherry conflict stops and asks. Finished means both PRs are quiet on their latest commits with matching product changes.
+
+**Tip close (implement):** after product code, before Prove and ship — run matched write-root toolkit `engage: "check"` (`phase: "tip-close"`) entries in catalog order (e.g. `typesetter:format` → `typesetter:lint` via on-demand Dual Resolve + silent scripts/`-Fix`; never `/format-ready` / `/lint-ready` ask UX; skip quietly if none declared) → hard static floor → Prove. Engine none / NO-GATE → quiet pass (no per-run nag). Static floor: .NET = `dotnet build` / `msbuild` touched projects with errors-only output (`-nologo -v:minimal '-clp:ErrorsOnly;Summary'`; first 60 lines on failure) (all Fix-in lines, including **270**); Hub/TS = first present `package.json` script among `typecheck` → `check:types` → `tsc` only (do not invent `tsc --noEmit`; Vitest ≠ typecheck). Missing floor tool → honest pass. Amend after tip-close → re-enter from toolkit tip-close checks.
 
 **Prove / Fix-in:** new unit-test *files* only when card **Fix in** is **270** (mainline). Fix-in **260** (and other non-270) → build + existing splash tests only. Cherry to another version → product paths by default (omit `*Tests*`, `*.test.*` / `*.spec.*`, `__tests__/**`, and project-file churn unless Join).
 
-**Thin Brief fences (0.6+):** the implementer file’s single **Brief** block labels **In tip**, **Out of tip**, **Blast radius**, **Splash**, and **Prove notes** (plus weak-AC fences when AC/description is thin). Blast radius is always written before first edit (hosts/shared load path when the tip changes a path; otherwise one-line “no adjacent risk” with why). Out-of-tip perf/alignment/drive-by stay off this tip without a broaden ritual; path prerequisites of the chosen path stay in tip. No azgit refine/triage MCP from DLB.
+**Visual Prove captures (0.6.7+):** when pass or fail depends on what a page shows, save the capture under `{writeRoot}/.cursor/dlb-briefs/{id}/` only after `git check-ignore` confirms that folder is ignored (add a local `.git/info/exclude` line and re-check if it is not). If it is still not ignored, save under the OS temp folder and cite that path. Read the saved file and cite the path in chat and the thin brief. Do not embed the image unless the user asks. Attach it to the DevOps card only when asked. Same rule for Hub and Approvals.
+
+**Thin Brief fences (0.6+):** the implementer file’s single **Brief** block labels **In tip**, **Out of tip**, **Blast radius**, **Splash**, and **Prove notes** (plus weak-AC fences when AC/description is thin). Blast radius is always written before first edit (hosts/shared load path when the tip changes a path; otherwise one-line “no adjacent risk” with why). Out-of-tip perf/alignment/drive-by stay off this tip without a prompt to widen it; path prerequisites of the chosen path stay in tip. No azgit refine/triage MCP from DLB.
 
 **Points smell (0.6.1+):** fat-chat only. When `Microsoft.VSTS.Scheduling.StoryPoints` is set **and** blast radius / tip fan-out already looks mismatched, emit one Subjective line; Enrich ask only if the answer would change In tip / Splash. Silence when points are unset or look consistent. Not a gate, not thin-brief content, not tip-broaden authority.
 
@@ -52,7 +66,7 @@ DLB (and other implementers such as autonomous-dev) do **not** hardcode product 
 
 ### Tasks (catalog + profile allowlist)
 
-Unattended `/DLB` / fullmonty can spawn Tasks **only** when you opt in on your machine:
+Unattended implement can spawn Tasks **only** when you opt in on your machine:
 
 1. Same catalog with `engage: task` + `agent` (agent definition must already exist under the write root).
 2. Create `%USERPROFILE%\.cursor\agent-implementation-toolkit-allowlist.json` listing agent names you trust to auto-spawn:
@@ -111,7 +125,7 @@ Supported contract: `/DLB` + skill + triggers; pack dogfood **requires** `ado-co
 
 ## Reason for existing
 
-Packages ADO leading-brief as its own contrib so teams can brief and implement in-agent with a durable thin brief file and a gated ship chain (or fullmonty autoland when requested).
+Packages ADO leading-brief as its own contrib so teams can brief and implement in-agent with a durable thin brief file and take the change through to a quiet pull request.
 
 ## Other contribs
 
