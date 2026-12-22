@@ -1,8 +1,8 @@
 {
     "name":  "sicon-devops-leading-brief",
     "displayName":  "Sicon Devops Leading Brief",
-    "version":  "0.6.6",
-    "description":  "Devops Leading Brief — ADO card context via /DLB; fat chat + thin brief with In tip / Out of tip / Blast radius / Prove notes; implement inline by default (Superpowers only when pinned); tip-close = repo-toolkit checks (e.g. typesetter format/lint when declared) + hard static floor then Prove; ship offer with nineyards-shaped message gate; fullmonty = implement + autoland ship + pr-clearance when tooling present (else warn + skip)",
+    "version":  "0.7.0",
+    "description":  "Devops Leading Brief — ADO card context via /DLB; fat chat + thin brief with In tip / Out of tip / Blast radius / Prove notes; implement inline by default (Superpowers only when pinned); tip-close = repo-toolkit checks (e.g. typesetter format/lint when declared) + hard static floor then Prove; implement then ships and clears the PR to quiet without prompts and never merges (clearance is skipped with a warning when not installed); implement, no PR stops after the security review; a cherry to another version line clears both PRs as a pair",
     "author":  {
                    "email":  "rudolf.bothma@sicon.co.uk",
                    "name":  "Rudolf Bothma"

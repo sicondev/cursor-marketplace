@@ -1,9 +1,9 @@
 ---
-description: Invoke DLB (Devops Leading Brief) — brief; implement inline by default (Superpowers only when pinned); fullmonty = implement + autoland ship
+description: Invoke DLB (Devops Leading Brief) — brief and stop; or implement inline (Superpowers only when pinned), ship and clear to quiet; "implement, no PR" for code only
 alwaysApply: false
 ---
 
-<!-- contrib-managed: devops-leading-brief@0.6.6 — source: ai-devtools/contrib/devops-leading-brief/ — prefer PR there; local edits may be overwritten on sync -->
+<!-- contrib-managed: devops-leading-brief@0.7.0 — source: ai-devtools/contrib/devops-leading-brief/ — prefer PR there; local edits may be overwritten on sync -->
 
 # DLB triggers — Devops Leading Brief
 
@@ -12,24 +12,25 @@ When the user message matches a trigger below, follow **`/DLB`** — **Skill (Du
 ## Engage when any
 
 - `/DLB <id>` or `/dlb <id>` → **brief** mode
-- `/DLB <id> implement` / `/DLB <id> and implement` / close variants → **implement** (inline unless user pins Superpowers)
-- `/DLB <id> fullmonty` / `full monty` / `full-monty` / `the full monty` (and close variants) → **implement + ship autoland** (no Enrich stop; no ship offer; no message gate; `/pr-clearance` to quiet when tooling present, else warn + skip)
-- Bare `fullmonty` (or close variants) in a thread that already ran DLB → same as implement go-ahead **plus** ship autoland
+- `/DLB <id> implement` / `/DLB <id> and implement` / close variants → **implement** (inline unless user pins Superpowers), through to a quiet PR
+- `/DLB <id> implement, no PR` → **implement**, stopping after the security review
+- Bare `implement` / `implement, no PR` in a thread that already ran a DLB brief → same, no re-slash
+- A cherry to another version line, asked for with implement or later in a DLB thread → **Paired cherry**
 - `/DLB` or `/dlb` (bare — then ask for the card number)
-- `load devops card <cardnumber> for context` → **brief** unless they also say implement / fullmonty / just do it / don't ask me
+- `load devops card <cardnumber> for context` → **brief** unless they also say implement / just do it / don't ask me
 - `I want to look at devops card <cardnumber> please fetch it for context` → **brief**
 - Close variants that clearly ask to **load / fetch / pull / brief** an ADO/DevOps **card** **for context** → **brief**
-- “devops leading brief” / “DLB” with a card number **and** explicit **load / fetch / pull / brief-for-context** intent → **brief** unless implement / fullmonty phrases present
+- “devops leading brief” / “DLB” with a card number **and** explicit **load / fetch / pull / brief-for-context** intent → **brief** unless an implement phrase is present
 
 Also engage **Orient Q&A** when, in a thread that already ran DLB, the user asks where to start or how to probe the loaded card — answer from context; do not change mode.
 
-**Brief:** Enrich in the report; **purge stale `{id}` brief files then write** thin brief; stop (unless **fullmonty**). Enrich is not a gate option. Points smell (StoryPoints vs blast radius mismatch) is chat Subjective only — not a stop. Approvals-in-Hub: thin Read Hub `approvals-in-hub.md` else local org-hub contrib before Paths when Hub + Approvals signals. Timesheet surface cues: after timesheet pre-filter **and** digest/Halo image URL(s) — download+Read image(s); if entry chrome confirmed, Read `approvals-timesheet-surface-cues.md` once; skip otherwise.  
-**Implement:** **inline** unless the user pins Superpowers; **seed only from this-invoke thin brief** (never a prior-run file; Brief must have **In tip** / **Out of tip** / **Blast radius** before first edit — rewrite if missing, no human blast-radius gate); require clean write-root tree; tip-close after code (matched repo-toolkit `check` rows + hard static floor) then Prove (270 may cite Blast-radius cases); then **offer** ship (message gate before any commit/PR) — do not auto-ship. Hard fence: do not auto-load Superpowers / SDD / TDD.  
-**fullmonty:** implement + ship **autoland** (draft + land as if **`go`**); stop only on obvious blockers (incl. tip-close / required toolkit check red); product decisions **early** (before first edit when visible); **disregard** security broaden; when clearance tooling resolves → **drive `/pr-clearance` to quiet** before ship-complete, else warn + skip (plugin surface cannot require clearance). **Tip close + Prove:** matched repo-toolkit `tip-close` checks + static floor then Prove; new tests only when Fix-in is **270**; non-270 → build + existing tests; cherry follow-ups omit tests/project files unless Join. Not a rename of `/nineyards`.
+**Brief:** Enrich in the report; **purge stale `{id}` brief files then write** thin brief; stop. Enrich is not a gate option. Points smell (StoryPoints vs blast radius mismatch) is chat Subjective only — not a stop. Approvals-in-Hub: thin Read Hub `approvals-in-hub.md` else local org-hub contrib before Paths when Hub + Approvals signals. Timesheet surface cues: after timesheet pre-filter **and** digest/Halo image URL(s) — download+Read image(s); if entry chrome confirmed, Read `approvals-timesheet-surface-cues.md` once; skip otherwise.  
+**Implement:** skip Enrich; **inline** unless the user pins Superpowers; **seed only from this-invoke thin brief** (never a prior-run file; Brief must have **In tip** / **Out of tip** / **Blast radius** before first edit — rewrite if missing, no human blast-radius gate); require clean write-root tree; stop before the first edit if the problem was not reproduced, the cause is not established, or a product decision is open; tip-close (matched repo-toolkit `check` rows + hard static floor) → Prove → security review (fix or stop on every medium+; ignore optional hardening) → commit → push → PR → CodeAnt → `/pr-clearance` to quiet (tooling missing → warn + skip). No prompts between steps; **never merge**. `no PR` / `skip ship` / `hold` stops before commit. New tests only when Fix-in is **270**; non-270 → build + existing tests. Hard fence: do not auto-load Superpowers / SDD / TDD.  
+**Paired cherry:** both PRs open, one clearance at a time, fixes carried both ways, one extra lap at most, product files only; done when both are quiet on their latest commits with matching product changes.
 
 ## When NOT to engage
 
 - Casual mention of a work item without asking to load/fetch context
 - `/dev-triage`, `/devops-card` (different tools)
 - Halo-only browsing with no ADO card id
-- Bare `/nineyards` without a DLB card context (different command — do not remap to fullmonty)
+- Bare `/nineyards` without a DLB card context (different command)
