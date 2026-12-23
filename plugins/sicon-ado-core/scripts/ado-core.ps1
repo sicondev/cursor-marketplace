@@ -1,7 +1,7 @@
 #Requires -Version 5.1
 Set-StrictMode -Version Latest
 
-$script:AdoCoreLibraryVersion = [version]'0.15.0'
+$script:AdoCoreLibraryVersion = [version]'0.16.0'
 
 # System / derived fields never copied by Clone-AdoCoreWorkItem.
 $script:AdoCoreCloneAlwaysSkipFieldRefNames = [System.Collections.Generic.HashSet[string]]::new(
@@ -808,6 +808,10 @@ function Add-AdoCoreWorkItemComment {
     <#
     .SYNOPSIS
       POST a work-item discussion comment via WIT comments API. Prefer this over hand-rolled URIs.
+    .DESCRIPTION
+      -Text is HTML, not Markdown. ADO work-item comments render as HTML, so Markdown tables, bold,
+      lists, and code fences collapse into one block. Compose with <p>, <table>, <ul>/<ol>, <strong>,
+      <code>, HTML-encode literal text, and prepend Get-AdoCoreWorkItemMention anchors as-is.
     #>
     param(
         [Parameter(Mandatory = $true)]
@@ -836,6 +840,47 @@ function Add-AdoCoreWorkItemComment {
     $uri = "$base/workitems/$WorkItemId/comments?api-version=7.0-preview.3"
     $body = (@{ text = $Text } | ConvertTo-Json -Compress)
     return Invoke-RestMethod -Uri $uri -Method Post -Body (ConvertTo-AdoCoreUtf8RequestBody -Json $body) `
+        -ContentType (Get-AdoCoreJsonContentType -MediaType 'application/json') -UseDefaultCredentials
+}
+
+function Update-AdoCoreWorkItemComment {
+    <#
+    .SYNOPSIS
+      PATCH an existing work-item discussion comment in place via WIT comments API.
+    .DESCRIPTION
+      -Text is HTML, not Markdown (same contract as Add-AdoCoreWorkItemComment).
+    #>
+    param(
+        [Parameter(Mandatory = $true)]
+        [ValidateRange(1, [int]::MaxValue)]
+        [int]$WorkItemId,
+
+        [Parameter(Mandatory = $true)]
+        [ValidateRange(1, [int]::MaxValue)]
+        [int]$CommentId,
+
+        [Parameter(Mandatory = $true)]
+        [string]$Text,
+
+        [string]$WorkspaceRoot = '',
+        [string]$WitApiBase = '',
+        [string]$Collection = '',
+        [string]$Project = '',
+        [string]$Repository = '',
+        [string]$ServerUrl = ''
+    )
+
+    if ([string]::IsNullOrWhiteSpace($Text)) {
+        throw 'Text is required.'
+    }
+
+    $base = Resolve-AdoCoreWitApiBaseValue -WorkspaceRoot $WorkspaceRoot -WitApiBase $WitApiBase `
+        -Collection $Collection -Project $Project -Repository $Repository -ServerUrl $ServerUrl
+    Assert-AdoCoreTrustedApiBase -ApiBase $base -Name 'WitApiBase'
+
+    $uri = "$base/workitems/$WorkItemId/comments/${CommentId}?api-version=7.0-preview.3"
+    $body = (@{ text = $Text } | ConvertTo-Json -Compress)
+    return Invoke-RestMethod -Uri $uri -Method Patch -Body (ConvertTo-AdoCoreUtf8RequestBody -Json $body) `
         -ContentType (Get-AdoCoreJsonContentType -MediaType 'application/json') -UseDefaultCredentials
 }
 

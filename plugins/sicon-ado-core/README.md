@@ -16,7 +16,7 @@ ADO Core owns generic operations:
 - Add or update a PR reviewer (`Set-AdoCorePullRequestReviewer -ReviewType Required|Optional`, default Required)
 - Build PR web URLs
 - Resolve authenticated-user metadata
-- Get work items and comments; post discussion comments (`Add-AdoCoreWorkItemComment`); mention a recent commenter (`Get-AdoCoreWorkItemMention`)
+- Get work items and comments; post or update discussion comments (`Add-AdoCoreWorkItemComment` / `Update-AdoCoreWorkItemComment` — `-Text` is **HTML, not Markdown**, so use `<p>`, `<table>`, `<ul>`/`<ol>`, `<strong>`, `<code>`); mention a recent commenter (`Get-AdoCoreWorkItemMention`)
 - Batch-get work items (optional `-Fields` for a lean payload) and get work-item revisions
 - Create and update work items (`New-AdoCoreWorkItem` / `Update-AdoCoreWorkItem`)
 - Merge tags (`Update-AdoCoreWorkItemTags -Add` / `-Remove`); full replace stays on `-Fields System.Tags`
